@@ -72,6 +72,7 @@ const T = {
     sectionLook: "Darstellung",
     titleField: "Titel",
     titleHint: "Leer = Name der Entity",
+    templateHint: "Titel und eigener Text können Templates wie in Home Assistant enthalten, z. B. {{ states('sensor.aussen') }} °C. entity_id ist die Entität der Taste.",
     icon: "Icon",
     iconHint: "z. B. mdi:lightbulb, leer = passend zur Entity",
     second: "Zweite Zeile",
@@ -319,6 +320,7 @@ const T = {
     sectionLook: "Appearance",
     titleField: "Title",
     titleHint: "Empty = entity name",
+    templateHint: "Title and custom text can contain templates as in Home Assistant, e.g. {{ states('sensor.outside') }} °C. entity_id is the key's entity.",
     icon: "Icon",
     iconHint: "e.g. mdi:lightbulb, empty = matching the entity",
     second: "Second line",
@@ -1962,7 +1964,7 @@ class StreamAssistantPanel extends HTMLElement {
       </div>
       <div class="section">
         <h3>${t.sectionLook}</h3>
-        <label>${t.titleField}<input data-field="title" maxlength="40" value="${esc(key.title)}" placeholder="${esc(t.titleHint)}"></label>
+        <label>${t.titleField}<input data-field="title" maxlength="255" value="${esc(key.title)}" placeholder="${esc(t.titleHint)}"></label>
         <div class="grid2">
           <div class="field"><span class="field-label">${t.iconOn}</span>${this._iconField("key:icon", key.icon)}</div>
           <div class="field"><span class="field-label">${t.iconOff}</span>${this._iconField("key:icon_off", key.icon_off)}</div>
@@ -1973,7 +1975,8 @@ class StreamAssistantPanel extends HTMLElement {
           <option value="text" ${second === "text" ? "selected" : ""}>${t.secondText}</option>
           <option value="none" ${second === "none" ? "selected" : ""}>${t.secondNone}</option>
         </select></label>
-        ${second === "text" ? `<label>${t.secondTextField}<input data-field="second_text" maxlength="40" value="${esc(key.second_text)}"></label>` : ""}
+        ${second === "text" ? `<label>${t.secondTextField}<input data-field="second_text" maxlength="255" value="${esc(key.second_text)}"></label>` : ""}
+        <p class="help">${esc(t.templateHint)}</p>
         <div class="grid3">
           <label>${t.onColor}<input type="color" data-field="on_color" value="${esc(key.on_color)}"></label>
           <label>${t.offColor}<input type="color" data-field="off_color" value="${esc(key.off_color)}"></label>
@@ -2580,7 +2583,7 @@ const STYLE = `
   .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .icon-input { display: flex; align-items: center; gap: 8px; }
-  .color-auto { display: flex; align-items: center; gap: 8px; }
+  .color-auto { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
   .color-auto input[type=color] { flex: 0 0 48px; width: 48px; }
   .form-foot { display: flex; justify-content: flex-end; margin-top: 20px; }
   .header-views { display: flex; align-self: stretch; margin-left: auto; gap: 4px; }

@@ -23,6 +23,15 @@ the same version. Versions before 0.8.0b1 were not released.
   or make it blink, while an entity (the key's own or another) or one of its attributes is
   or is not a value, or is above or below a number. Set in the editor, up to eight per
   key; the first rule that matches applies.
+- Templates in a key's title and custom text, as in Home Assistant (for example
+  `{{ states('sensor.outside') }} °C`). `entity_id` is the key's own entity. The key is
+  drawn again only when an entity the template reads changes. Title and text may now be
+  up to 255 characters long.
+
+### Fixed
+
+- Editor: the label *automatic* next to the text colour ran over the edge of the form
+  (since 0.10.1).
 
 ## [0.10.1] - 2026-11-29
 

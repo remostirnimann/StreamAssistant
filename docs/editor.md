@@ -48,6 +48,13 @@ the key briefly before dragging it. Nothing is stored until you save.
   picked with a search; *Automatic* chooses one matching the entity and its state.
 - **Second line:** the entity's state (with brightness, position, temperature or value and
   unit where it has one), your own text, or nothing.
+- **Templates:** the title and your own text can be
+  [templates](https://www.home-assistant.io/docs/configuration/templating/) as in Home
+  Assistant, for example `{{ states('sensor.outside') }} °C` or
+  `{{ states.binary_sensor | selectattr('state', 'eq', 'on') | list | count }} open`.
+  `entity_id` is the key's own entity, so `{{ state_attr(entity_id, 'temperature') }}°`
+  works on any key. The key is drawn again when an entity the template reads changes;
+  templates with `now()` once a minute. A template that fails shows *Template error*.
 - **Colours:** background when on, when off, and the text colour (automatic: black or white,
   whatever is readable).
 
