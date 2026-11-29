@@ -2,7 +2,8 @@
 // Talks to the integration over the WebSocket API (stream_assistant/*).
 
 const ROOT_PAGE = "main";
-const DRAG_TYPE = "application/x-stream-assistant-control";
+const DRAG_THRESHOLD = 6; // px a mouse moves before a drag starts
+const TOUCH_HOLD_MS = 350; // a touch held this long picks the key up
 const DEFAULT_KEY = () => ({
   title: "",
   icon: null,
@@ -1210,59 +1211,127 @@ class StreamAssistantPanel extends HTMLElement {
     this.shadowRoot.addEventListener("click", (ev) => this._onClick(ev));
     this.shadowRoot.addEventListener("input", (ev) => this._onInput(ev));
     this.shadowRoot.addEventListener("change", (ev) => this._onChange(ev));
-    this.shadowRoot.addEventListener("dragstart", (ev) => this._onDragStart(ev));
-    this.shadowRoot.addEventListener("dragover", (ev) => this._onDragOver(ev));
-    this.shadowRoot.addEventListener("drop", (ev) => this._onDrop(ev));
-    this.shadowRoot.addEventListener("dragend", () => this._endDrag());
+    // Dragging uses pointer events: HTML drag and drop cannot drag buttons in Firefox, needs
+    // workarounds on touch screens, and stops when a preview repaints the dragged key
+    this.shadowRoot.addEventListener("pointerdown", (ev) => this._onPointerDown(ev));
+    this.shadowRoot.addEventListener("click", (ev) => this._swallowClick(ev), true);
+    this.shadowRoot.addEventListener("contextmenu", (ev) => this._drag?.active && ev.preventDefault());
   }
 
-  // Drag and drop: a key or dial onto another of its kind swaps them; onto a page tab moves it there
-  _onDragStart(ev) {
-    const el = ev.target.closest?.('[data-role="key"][draggable="true"]');
+  // Drag and drop: a key or dial onto another of its kind swaps them; onto a page tab moves it
+  // there. Mouse drags start after a few pixels, touch drags after holding the key.
+  _onPointerDown(ev) {
+    if (ev.button !== 0 || this._drag) return;
+    const el = ev.target.closest?.('[data-role="key"][data-drag]');
     if (!el) return;
-    const sel = el.dataset.key;
-    this._drag = { pageId: this.pageId, sel: sel.startsWith("d") ? sel : Number(sel) };
-    ev.dataTransfer.effectAllowed = "move";
-    ev.dataTransfer.setData(DRAG_TYPE, sel);
-  }
-
-  _dropTarget(ev) {
-    if (!this._drag || !ev.dataTransfer?.types.includes(DRAG_TYPE)) return null;
-    const el = ev.target.closest?.('[data-role="key"], [data-role="page"]');
-    if (!el) return null;
-    if (el.dataset.role === "page") {
-      return el.dataset.page !== this._drag.pageId ? { el, page: el.dataset.page } : null;
-    }
     const raw = el.dataset.key;
-    const sel = raw.startsWith("d") ? raw : Number(raw);
-    if (sel === this._drag.sel || isDial(sel) !== isDial(this._drag.sel) || this._isBackKey(sel)) return null;
-    return { el, sel };
+    const drag = {
+      pageId: this.pageId,
+      sel: raw.startsWith("d") ? raw : Number(raw),
+      id: ev.pointerId,
+      touch: ev.pointerType !== "mouse",
+      x: ev.clientX,
+      y: ev.clientY,
+      active: false,
+      source: el,
+    };
+    this._drag = drag;
+    const move = (e) => this._onPointerMove(e);
+    const up = (e) => this._onPointerUp(e);
+    // A touch drag blocks scrolling once it has started
+    const touchMove = (e) => drag.active && e.cancelable && e.preventDefault();
+    drag.cleanup = () => {
+      clearTimeout(drag.timer);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      window.removeEventListener("touchmove", touchMove);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    window.addEventListener("touchmove", touchMove, { passive: false });
+    if (drag.touch) drag.timer = setTimeout(() => this._startDrag(), TOUCH_HOLD_MS);
   }
 
-  _onDragOver(ev) {
-    const target = this._dropTarget(ev);
-    if (this._dropEl && this._dropEl !== target?.el) this._dropEl.classList.remove("drop");
-    this._dropEl = target?.el || null;
-    if (!target) return;
-    ev.preventDefault();
-    ev.dataTransfer.dropEffect = "move";
-    target.el.classList.add("drop");
-  }
-
-  _onDrop(ev) {
-    const target = this._dropTarget(ev);
+  _onPointerMove(ev) {
     const drag = this._drag;
+    if (!drag || ev.pointerId !== drag.id) return;
+    const moved = Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y);
+    if (!drag.active) {
+      // A touch that moves before the hold time is a scroll
+      if (drag.touch && moved > DRAG_THRESHOLD) this._endDrag();
+      else if (!drag.touch && moved > DRAG_THRESHOLD) this._startDrag();
+      if (!this._drag?.active) return;
+    }
+    ev.preventDefault();
+    drag.ghost.style.transform = `translate(${ev.clientX}px, ${ev.clientY}px)`;
+    const target = this._dropTarget(ev.clientX, ev.clientY);
+    if (drag.dropEl && drag.dropEl !== target?.el) drag.dropEl.classList.remove("drop");
+    drag.dropEl = target?.el || null;
+    target?.el.classList.add("drop");
+  }
+
+  _startDrag() {
+    const drag = this._drag;
+    if (!drag || drag.active) return;
+    drag.active = true;
+    const rect = drag.source.getBoundingClientRect();
+    const ghost = document.createElement("div");
+    ghost.className = "drag-ghost";
+    ghost.innerHTML = drag.source.innerHTML;
+    const size = Math.min(rect.width, 80);
+    ghost.style.cssText = `width:${size}px;height:${Math.min(rect.height, 80)}px;margin:${-size / 2}px 0 0 ${-size / 2}px;transform:translate(${drag.x}px, ${drag.y}px)`;
+    this.shadowRoot.appendChild(ghost);
+    drag.ghost = ghost;
+    drag.source.classList.add("lifted");
+    navigator.vibrate?.(15);
+  }
+
+  _onPointerUp(ev) {
+    const drag = this._drag;
+    if (!drag || ev.pointerId !== drag.id) return;
+    const target = drag.active && ev.type === "pointerup" ? this._dropTarget(ev.clientX, ev.clientY) : null;
+    // The click that follows the end of a drag must not select the key under the pointer
+    if (drag.active) this._swallowUntil = Date.now() + 400;
     this._endDrag();
     if (!target || drag.pageId !== this.pageId) return;
-    ev.preventDefault();
     if (target.page) this._moveToPage(drag.sel, target.page);
     else this._swapControls(drag.sel, target.sel);
   }
 
+  _swallowClick(ev) {
+    if (this._swallowUntil && Date.now() < this._swallowUntil) {
+      this._swallowUntil = 0;
+      ev.stopPropagation();
+      ev.preventDefault();
+    }
+  }
+
+  _dropTarget(x, y) {
+    const drag = this._drag;
+    if (!drag) return null;
+    const el = this.shadowRoot.elementFromPoint(x, y)?.closest?.('[data-role="key"], [data-role="page"]');
+    if (!el) return null;
+    if (el.dataset.role === "page") {
+      return el.dataset.page !== drag.pageId ? { el, page: el.dataset.page } : null;
+    }
+    const raw = el.dataset.key;
+    const sel = raw.startsWith("d") ? raw : Number(raw);
+    if (sel === drag.sel || isDial(sel) !== isDial(drag.sel) || this._isBackKey(sel)) return null;
+    return { el, sel };
+  }
+
   _endDrag() {
-    this._dropEl?.classList.remove("drop");
-    this._dropEl = null;
+    const drag = this._drag;
+    if (!drag) return;
     this._drag = null;
+    drag.cleanup();
+    drag.ghost?.remove();
+    drag.dropEl?.classList.remove("drop");
+    drag.source.classList.remove("lifted");
+    // A preview that arrived during the drag was held back
+    if (this._deckPending) this._renderDeck();
   }
 
   _controls(page, dial) {
@@ -1682,6 +1751,9 @@ class StreamAssistantPanel extends HTMLElement {
   _renderDeck() {
     const deck = this.shadowRoot.getElementById("deck");
     if (!deck) return;
+    // Repainting would take the dragged key away; _endDrag paints afterwards
+    this._deckPending = Boolean(this._drag);
+    if (this._deckPending) return;
     const model = this.info?.model;
     if (!model) {
       deck.innerHTML = `<div class="empty">${esc(this.t.noDeck)}</div>`;
@@ -1694,7 +1766,7 @@ class StreamAssistantPanel extends HTMLElement {
       const key = this._key(i);
       const label = `${this.t.key} ${i + 1}${key?.title ? `: ${key.title}` : ""}`;
       cells.push(
-        `<button class="key ${this.selected === i ? "selected" : ""} ${!key && !this._isBackKey(i) ? "blank" : ""}" data-role="key" data-key="${i}" ${key && !this._isBackKey(i) ? 'draggable="true"' : ""} aria-label="${esc(label)}">${img}</button>`
+        `<button class="key ${this.selected === i ? "selected" : ""} ${!key && !this._isBackKey(i) ? "blank" : ""}" data-role="key" data-key="${i}" ${key && !this._isBackKey(i) ? "data-drag" : ""} aria-label="${esc(label)}">${img}</button>`
       );
     }
     if (model.dials) cells.push(this._dialsHtml(model));
@@ -1711,7 +1783,7 @@ class StreamAssistantPanel extends HTMLElement {
       const dial = this._key(sel);
       const label = `${t.dial} ${i + 1}${dial?.title ? `: ${dial.title}` : ""}`;
       const state = `${this.selected === sel ? "selected" : ""} ${dial ? "" : "blank"}`;
-      const drag = dial ? 'draggable="true"' : "";
+      const drag = dial ? "data-drag" : "";
       const img = this.dialImages[i] ? `<img alt="" src="data:image/jpeg;base64,${this.dialImages[i]}">` : "";
       if (model.touch_width) {
         segments.push(`<button class="segment ${state}" data-role="key" data-key="${sel}" ${drag} aria-label="${esc(`${t.touchStrip} · ${label}`)}">${img}</button>`);
@@ -2370,7 +2442,11 @@ const STYLE = `
   .knob.blank { border: 2px dashed #4a4d52; }
   .segment.selected::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 3px var(--primary-color); }
   .knob.selected { outline: 3px solid var(--primary-color); }
-  [draggable="true"] { cursor: grab; }
+  [data-drag] { cursor: grab; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+  [data-drag] img { pointer-events: none; -webkit-user-drag: none; }
+  .lifted { opacity: 0.35; }
+  .drag-ghost { position: fixed; left: 0; top: 0; z-index: 10; pointer-events: none; border-radius: 12px; overflow: hidden; background: #000; opacity: 0.9; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; color: #bbb; }
+  .drag-ghost img { width: 100%; height: 100%; display: block; }
   .key.drop, .knob.drop, .segment.drop, .tab.drop { outline: 3px dashed var(--accent-color, #ff9800); outline-offset: 3px; }
   .hint { margin: 0; font-size: 13px; color: var(--secondary-text-color); text-align: center; }
   .form-head { display: flex; align-items: baseline; gap: 12px; }
