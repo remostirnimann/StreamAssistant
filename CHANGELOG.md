@@ -9,6 +9,10 @@ the same version. Versions before 0.8.0b1 were not released.
 
 ### Added
 
+- Diagnostics download (*Download diagnostics* on the entry or on a deck's device page):
+  integration version, entry, connection state, capabilities, layouts and linked
+  templates of the decks, and for bridges their version and features. Tokens, addresses
+  and serial numbers are redacted.
 - Conditional style: rules on a key or dial change its background, text colour and icon,
   or make it blink, while an entity (the key's own or another) or one of its attributes is
   or is not a value, or is above or below a number. Set in the editor, up to eight per
