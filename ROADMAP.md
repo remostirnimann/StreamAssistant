@@ -28,7 +28,7 @@
    - **open: try the MSI on a clean Windows and `install.sh` on macOS**
    - **open: Home Assistant add-on** with the console bridge (linux-musl, USB passthrough),
      pairing skipped for the Supervisor network as the protocol allows
-   - open: tray icon for the desktop app
+   - ~~tray icon for the desktop app~~ (close to the tray, `--minimized`)
 5. **Docs and HACS** — in the HACS default list
    - ~~user documentation~~ in `docs/` — 0.9.0b1
    - ~~GitHub releases~~ with version tags, built by `release.yml`; pre-releases since

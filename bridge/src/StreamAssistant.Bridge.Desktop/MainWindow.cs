@@ -156,7 +156,43 @@ public sealed class MainWindow : Window
         UpdateDecks();
     }
 
+    /// <summary>Closing the window only hides it; the bridge goes on in the tray.</summary>
+    public bool HideOnClose { get; set; }
+
     public IEnumerable<DeckView> DeckViews => _deckList.Children.OfType<DeckView>();
+
+    /// <summary>
+    /// True when a close should only hide the window: the user closed it while the tray
+    /// icon is there. Quitting from the tray (programmatic) and logging off really close it.
+    /// </summary>
+    public static bool ShouldHide(bool hideOnClose, WindowCloseReason reason, bool programmatic) =>
+        hideOnClose && !programmatic && reason == WindowCloseReason.WindowClosing;
+
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        if (ShouldHide(HideOnClose, e.CloseReason, e.IsProgrammatic))
+        {
+            e.Cancel = true;
+            Hide();
+        }
+        base.OnClosing(e);
+    }
+
+    /// <summary>Brings the window back from the tray.</summary>
+    public void ShowFromTray()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+        Activate();
+    }
+
+    public static string ConnectionState(Texts texts, BridgeServer server, PairingService pairing) =>
+        server.ActiveClient is not null ? texts.Connected
+        : pairing.PairedClients == 0 ? texts.NeverPaired
+        : texts.NotConnected;
 
     public string StatusText => _status.Text ?? "";
 
@@ -188,11 +224,7 @@ public sealed class MainWindow : Window
 
     private void UpdateStatus()
     {
-        var client = _server.ActiveClient;
-        var state = client is not null ? _texts.Connected
-            : _pairing.PairedClients == 0 ? _texts.NeverPaired
-            : _texts.NotConnected;
-        _status.Text = $"{_texts.HomeAssistant}: {state} · Port {_options.Port}";
+        _status.Text = $"{_texts.HomeAssistant}: {ConnectionState(_texts, _server, _pairing)} · Port {_options.Port}";
         _code.Text = $"{_pairing.Code[..3]} {_pairing.Code[3..]}";
     }
 
