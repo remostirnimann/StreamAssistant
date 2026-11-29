@@ -2019,11 +2019,11 @@ class StreamAssistantPanel extends HTMLElement {
           <label>${t.ruleOperator}<select data-rule="${i}" data-rfield="operator">${operators}</select></label>
           <label>${t.ruleValue}<input data-rule="${i}" data-rfield="value" maxlength="64" value="${esc(rule.value ?? "")}"></label>
         </div>
-        <div class="grid3">
+        <div class="grid2">
           <label>${t.ruleColor}${keep(i, "color", rule.color, "#c62828")}</label>
           <label>${t.ruleTextColor}${keep(i, "text_color", rule.text_color, "#ffffff")}</label>
-          <div class="field"><span class="field-label">${t.ruleIcon}</span>${this._iconField(`rule${i}:icon`, rule.icon, t.ruleKeep)}</div>
         </div>
+        <div class="field"><span class="field-label">${t.ruleIcon}</span>${this._iconField(`rule${i}:icon`, rule.icon, t.ruleKeep)}</div>
         <label class="check"><input type="checkbox" data-rule="${i}" data-rfield="blink" ${rule.blink ? "checked" : ""}>${t.ruleBlink}</label>
       </div>`;
     });
@@ -2581,7 +2581,7 @@ const STYLE = `
   .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .icon-input { display: flex; align-items: center; gap: 8px; }
   .color-auto { display: flex; align-items: center; gap: 8px; }
-  .form-foot { display: flex; justify-content: flex-end; margin-top: 20px; }
+  .color-auto input[type=color] { flex: 0 0 48px; width: 48px; }  .form-foot { display: flex; justify-content: flex-end; margin-top: 20px; }
   .header-views { display: flex; align-self: stretch; margin-left: auto; gap: 4px; }
   .header-tab { display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; border: none; border-bottom: 2px solid transparent; background: transparent; color: inherit; opacity: 0.75; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
   .header-tab ha-icon { --mdc-icon-size: 20px; }

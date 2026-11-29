@@ -69,6 +69,8 @@ keeps the key's own) and can make the key blink. Up to eight rules per key; the 
 matches applies, so put the most important one first. A rule whose entity is unavailable
 never matches. Dials use rules for their touch strip segment the same way.
 
+![Two rules: red and blinking while the window is open, blue below 18 °C](images/editor-rules.png)
+
 **Actions** for a **short press** and a **long press** (held 0.5 s):
 
 | Action | What it does |
