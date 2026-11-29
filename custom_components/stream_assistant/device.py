@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Hashable
 import copy
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 import logging
 import secrets
 import time
@@ -17,7 +17,11 @@ from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, Home
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_call_later, async_track_state_change_event
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_state_change_event,
+    async_track_time_interval,
+)
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
@@ -55,7 +59,7 @@ from .const import (
     signal_state,
     signal_touch,
 )
-from .display import page_dial_visual, page_key_slot, page_key_visual
+from .display import blink_dimmed, control_entities, page_dial_visual, page_key_slot, page_key_visual
 from .layout import (
     ACTION_BACK,
     ACTION_NONE,
@@ -128,6 +132,10 @@ def deck_key(entry_id: str, bridge_device_id: str | None = None) -> str:
 async def async_remove_layout(hass: HomeAssistant, key: str) -> None:
     """Delete the stored layout of a removed deck."""
     await _layout_store(hass, key).async_remove()
+
+
+# Half a blink: lit, then dimmed for as long
+BLINK_INTERVAL = timedelta(seconds=0.8)
 
 
 class StreamAssistantDevice:
@@ -203,6 +211,10 @@ class StreamAssistantDevice:
         self.deck_connected_since: datetime | None = None
         # Keys and dials whose press only woke the display: their release is ignored too
         self._swallowed: set[Hashable] = set()
+        # Keys (int) and strip segments (("dial", index)) that blink, and the phase they are in
+        self._blinking: set[Hashable] = set()
+        self._blink_lit = True
+        self._blink_timer: CALLBACK_TYPE | None = None
 
     @property
     def title(self) -> str:
@@ -322,6 +334,7 @@ class StreamAssistantDevice:
     async def async_stop(self) -> None:
         """Disconnect and flush storage."""
         self._cancel_timers()
+        self._stop_blinking()
         if self._unsub_states:
             self._unsub_states()
             self._unsub_states = None
@@ -501,6 +514,7 @@ class StreamAssistantDevice:
             return
         self.current_page = page_id
         self._cancel_timers()
+        self._stop_blinking()
         self._track_page_entities()
         self._schedule_repaint()
         async_dispatcher_send(self.hass, signal_state(self.key))
@@ -525,7 +539,7 @@ class StreamAssistantDevice:
         if page is None:
             return
         controls = [*page["keys"].values(), *page.get("dials", {}).values()]
-        entities = {c["entity_id"] for c in controls if c.get("entity_id")}
+        entities = set().union(*(control_entities(c) for c in controls))
         if entities:
             self._unsub_states = async_track_state_change_event(self.hass, sorted(entities), self._on_state_change)
 
@@ -535,8 +549,8 @@ class StreamAssistantDevice:
         if page is None:
             return
         entity_id = event.data["entity_id"]
-        keys = [int(i) for i, k in page["keys"].items() if k.get("entity_id") == entity_id]
-        dials = [int(i) for i, d in page.get("dials", {}).items() if d.get("entity_id") == entity_id]
+        keys = [int(i) for i, k in page["keys"].items() if entity_id in control_entities(k)]
+        dials = [int(i) for i, d in page.get("dials", {}).items() if entity_id in control_entities(d)]
         self._schedule_repaint(keys, dials)
 
     # Painting
@@ -569,7 +583,7 @@ class StreamAssistantDevice:
         for index in keys:
             if index >= self.model.key_count:
                 continue
-            visual = page_key_visual(self.hass, page, index)
+            visual = self._blink_phase(index, page_key_visual(self.hass, page, index))
             self._wanted[index] = visual
             jpeg = await self._renderer.async_render(self.model, visual, upright=False)
             if self._wanted.get(index) != visual or not self.deck_connected:
@@ -586,7 +600,7 @@ class StreamAssistantDevice:
         for index in dials:
             if index >= self.model.dials:
                 continue
-            visual = page_dial_visual(self.hass, page, index)
+            visual = self._blink_phase(("dial", index), page_dial_visual(self.hass, page, index))
             self._wanted[("dial", index)] = visual
             jpeg = await self._renderer.async_render_segment(self.model, visual)
             if self._wanted.get(("dial", index)) != visual or not self.deck_connected:
@@ -612,6 +626,39 @@ class StreamAssistantDevice:
             except TransportError as err:
                 _LOGGER.debug("Lighting dial %s failed: %s", index, err)
                 return
+
+    @callback
+    def _blink_phase(self, slot: Hashable, visual: KeyVisual) -> KeyVisual:
+        """Remember which keys blink, and give the visual of the current blink phase."""
+        if not visual.blink:
+            self._blinking.discard(slot)
+            self._update_blink_timer()
+            return visual
+        self._blinking.add(slot)
+        self._update_blink_timer()
+        return visual if self._blink_lit else blink_dimmed(visual)
+
+    @callback
+    def _update_blink_timer(self) -> None:
+        if self._blinking and self._blink_timer is None:
+            self._blink_timer = async_track_time_interval(self.hass, self._on_blink, BLINK_INTERVAL)
+        elif not self._blinking and self._blink_timer is not None:
+            self._stop_blinking()
+
+    @callback
+    def _stop_blinking(self) -> None:
+        if self._blink_timer is not None:
+            self._blink_timer()
+            self._blink_timer = None
+        self._blinking.clear()
+        self._blink_lit = True
+
+    @callback
+    def _on_blink(self, _now: Any) -> None:
+        self._blink_lit = not self._blink_lit
+        keys = [slot for slot in self._blinking if isinstance(slot, int)]
+        dials = [slot[1] for slot in self._blinking if isinstance(slot, tuple)]
+        self._schedule_repaint(keys, dials)
 
     def _neighbour_page(self, step: int) -> str | None:
         """The page before (-1) or after (+1) the one shown, in the editor's order."""
@@ -698,6 +745,7 @@ class StreamAssistantDevice:
     @callback
     def _on_deck_disconnected(self) -> None:
         self._cancel_timers()
+        self._stop_blinking()
         self._swallowed.clear()
         self.deck_connected_since = None
         async_dispatcher_send(self.hass, signal_state(self.key))
