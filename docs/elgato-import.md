@@ -22,13 +22,21 @@ The file may be up to 64 MB.
 1. Open **Stream Assistant** in the sidebar (administrators only).
 2. Click the import button next to **+ Template** (*Import Elgato profile*) and choose the
    file. Then click *Read file*.
+
+   ![The import button next to + Template](images/elgato-import-button.png)
+
 3. The dialog lists the profiles in the file, with their pages, folders and how many keys
    use Home Assistant. For each profile you want, keep it ticked, give the template a name
    and check the model. The model the profile was made for is suggested. You can choose
    another one: keys keep their row and column, and keys that do not fit are listed.
+
+   ![Choosing profiles, names and models](images/elgato-import-choose.png)
+
 4. Click *Import*. A template is created for each chosen profile. The report shows what
    was not taken over and what was changed. *Copy report* puts it on the clipboard.
    *Open template* shows the first new template in the editor.
+
+   ![The report after the import](images/elgato-import-report.png)
 
 Link a deck to the template (*Assign template …*), or use *Detach* afterwards to give the
 deck its own copy.

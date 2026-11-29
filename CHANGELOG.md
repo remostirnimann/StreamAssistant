@@ -14,6 +14,12 @@ the same version. Versions before 0.8.0b1 were not released.
   or is not a value, or is above or below a number. Set in the editor, up to eight per
   key; the first rule that matches applies.
 
+## [0.10.1] - 2026-11-29
+
+### Added
+
+- Screenshots of the import of Elgato profiles in the documentation.
+
 ### Fixed
 
 - Editor: the colour field next to *automatic* text colour was squeezed to a thin line.
