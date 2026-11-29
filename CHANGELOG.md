@@ -9,6 +9,9 @@ the same version. Versions before 0.8.0b1 were not released.
 
 ### Added
 
+- Export and import of layouts as a file (*Layout files* in the editor): one deck or
+  template, or everything as a backup, with the keys' images inside. An import turns every
+  layout in the file into a new template.
 - Entities to control a deck from automations: switches for *Night brightness* and *Fade
   out when idle*, a *Wake* button, and a *Page* select that shows and changes the page on
   the deck.

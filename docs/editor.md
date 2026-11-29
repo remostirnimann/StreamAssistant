@@ -156,6 +156,24 @@ A template is a layout that is not tied to one deck:
 
 ![Creating a template](images/editor-template-dialog.png)
 
+## Layout files
+
+The **layout files** button next to **+ Template** saves layouts as a file and reads them
+back: for a backup, to share a layout, or to move it to another Home Assistant.
+
+- **Export this layout:** the deck or template you are editing. A deck linked to a template
+  exports the template.
+- **Export everything (backup):** all templates and all decks with a layout of their own.
+- **Import:** every layout in the file becomes a new **template** for its model. Nothing
+  that exists is changed; assign the template to a deck afterwards (*Assign template …*).
+
+Key images are inside the file and are written below
+`/config/www/stream_assistant/import/` on import. Images outside the folders Home Assistant
+may read are not included; the import report lists keys whose image is missing, and
+entities this Home Assistant does not have.
+
+![Exporting and importing layout files](images/editor-layout-files.png)
+
 ## Info and behaviour
 
 **Info** shows serial numbers, firmware, addresses, the connection and since when it is up,
