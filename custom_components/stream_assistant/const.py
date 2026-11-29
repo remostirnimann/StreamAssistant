@@ -8,7 +8,15 @@ DOMAIN = "stream_assistant"
 VERSION = "0.10.1"
 PANEL_URL = "stream-assistant"
 
-PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.EVENT, Platform.NUMBER, Platform.UPDATE]
+PLATFORMS: list[Platform] = [
+    Platform.BINARY_SENSOR,
+    Platform.BUTTON,
+    Platform.EVENT,
+    Platform.NUMBER,
+    Platform.SELECT,
+    Platform.SWITCH,
+    Platform.UPDATE,
+]
 
 CONF_DOCK_SERIAL = "dock_serial"
 CONF_DECK_SERIAL = "deck_serial"
@@ -57,6 +65,7 @@ DIAL_BASE_SECONDS = 2.0
 
 SERVICE_SET_KEY = "set_key"
 SERVICE_CLEAR_KEY = "clear_key"
+SERVICE_SHOW_PAGE = "show_page"
 
 ATTR_TEXT = "text"
 ATTR_BACKGROUND_COLOR = "background_color"

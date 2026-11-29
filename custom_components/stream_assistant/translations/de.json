@@ -100,6 +100,11 @@
         "name": "Verbunden"
       }
     },
+    "button": {
+      "wake": {
+        "name": "Aufwecken"
+      }
+    },
     "event": {
       "key": {
         "name": "Taste {key}",
@@ -160,6 +165,19 @@
       "brightness": {
         "name": "Helligkeit"
       }
+    },
+    "select": {
+      "page": {
+        "name": "Seite"
+      }
+    },
+    "switch": {
+      "night_brightness": {
+        "name": "Nachthelligkeit"
+      },
+      "idle_fade": {
+        "name": "Bei Inaktivität ausblenden"
+      }
     }
   },
   "exceptions": {
@@ -168,6 +186,9 @@
     },
     "image_not_found": {
       "message": "Das Bild {path} existiert nicht oder ist keine Datei."
+    },
+    "unknown_page": {
+      "message": "Auf diesem Deck gibt es keine Seite «{page}». Seiten: {pages}."
     }
   },
   "services": {
@@ -200,6 +221,20 @@
     "clear_key": {
       "name": "Taste leeren",
       "description": "Leert eine Stream-Deck-Taste und entfernt das gespeicherte Aussehen."
+    },
+    "show_page": {
+      "name": "Seite anzeigen",
+      "description": "Zeigt eine Seite auf einem Stream Deck an, zum Beispiel wenn es klingelt. Das Deck kann danach zur vorherigen Seite zurückkehren.",
+      "fields": {
+        "page": {
+          "name": "Seite",
+          "description": "Name der Seite wie im Editor (die Auswahl des Decks listet sie auf) oder ihre ID."
+        },
+        "return_after": {
+          "name": "Zurück nach",
+          "description": "Nach so vielen Sekunden ohne Tastendruck zur vorherigen Seite zurückkehren. Ohne Angabe bleibt die Seite."
+        }
+      }
     }
   },
   "options": {

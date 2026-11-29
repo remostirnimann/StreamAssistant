@@ -121,6 +121,33 @@ data:
   value: 40
 ```
 
+The behaviour itself can be switched from automations too: **Night brightness** and **Fade
+out when idle** are `switch` entities of the deck (their times and levels stay as set in the
+editor), and the **Wake** button lights a faded display up again, for example when someone
+comes home.
+
+## Pages
+
+The **Page** `select` entity of a deck shows the page it displays, and choosing another
+switches the deck to it. **Stream Assistant: Show page** (`stream_assistant.show_page`) does the
+same from an automation and can go back to the page shown before after some time without a
+press. Pages are named as in the editor; pages with the same name are numbered ("Licht (2)").
+
+```yaml
+# Show the door camera page when the doorbell rings, back after a minute without a press
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.doorbell
+    to: "on"
+actions:
+  - action: stream_assistant.show_page
+    target:
+      entity_id: select.stream_deck_mk_2_page
+    data:
+      page: Haustür
+      return_after: 60
+```
+
 ## NFC tags (Stream Deck Studio)
 
 A tag read by the Studio is a normal Home Assistant **tag scan**, with the Studio as the

@@ -100,6 +100,11 @@
         "name": "Connected"
       }
     },
+    "button": {
+      "wake": {
+        "name": "Wake"
+      }
+    },
     "event": {
       "key": {
         "name": "Key {key}",
@@ -160,6 +165,19 @@
       "brightness": {
         "name": "Brightness"
       }
+    },
+    "select": {
+      "page": {
+        "name": "Page"
+      }
+    },
+    "switch": {
+      "night_brightness": {
+        "name": "Night brightness"
+      },
+      "idle_fade": {
+        "name": "Fade out when idle"
+      }
     }
   },
   "exceptions": {
@@ -168,6 +186,9 @@
     },
     "image_not_found": {
       "message": "The image {path} does not exist or is not a file."
+    },
+    "unknown_page": {
+      "message": "There is no page “{page}” on this deck. Pages: {pages}."
     }
   },
   "services": {
@@ -200,6 +221,20 @@
     "clear_key": {
       "name": "Clear key",
       "description": "Blanks a Stream Deck key and removes its stored appearance."
+    },
+    "show_page": {
+      "name": "Show page",
+      "description": "Shows a page on a Stream Deck, for example when the doorbell rings. The deck can go back to the page it showed before.",
+      "fields": {
+        "page": {
+          "name": "Page",
+          "description": "Name of the page as in the editor (the select of the deck lists them), or its id."
+        },
+        "return_after": {
+          "name": "Return after",
+          "description": "Go back to the page shown before after this many seconds without a press. Without it, the page stays."
+        }
+      }
     }
   },
   "options": {

@@ -211,6 +211,8 @@ class StreamAssistantDevice:
         self.deck_connected_since: datetime | None = None
         # Keys and dials whose press only woke the display: their release is ignored too
         self._swallowed: set[Hashable] = set()
+        # show_page with return_after: (page to return to, seconds, cancel of the timer)
+        self._page_return: tuple[str, int, CALLBACK_TYPE | None] | None = None
         # Keys (int) and strip segments (("dial", index)) that blink, and the phase they are in
         self._blinking: set[Hashable] = set()
         self._blink_lit = True
@@ -334,6 +336,7 @@ class StreamAssistantDevice:
     async def async_stop(self) -> None:
         """Disconnect and flush storage."""
         self._cancel_timers()
+        self._cancel_page_return()
         self._stop_blinking()
         if self._unsub_states:
             self._unsub_states()
@@ -370,6 +373,38 @@ class StreamAssistantDevice:
         """Store new automation settings and apply them right away."""
         self.behavior.async_start(settings)
         self._store.async_delay_save(self._data_to_store, SAVE_DELAY)
+
+    async def async_set_behavior_enabled(self, section: str, enabled: bool) -> None:
+        """Turn night brightness ("night") or fading out when idle ("idle") on or off."""
+        settings = copy.deepcopy(self.behavior.settings)
+        settings[section]["enabled"] = enabled
+        await self.async_set_behavior(settings)
+
+    @callback
+    def async_wake(self) -> None:
+        """Light the display up again as if a key had been pressed, without running anything."""
+        self.behavior.async_wake()
+
+    def page_labels(self) -> list[tuple[str, str]]:
+        """(page id, label) in layout order; labels are the page names, made unique."""
+        labels: list[tuple[str, str]] = []
+        used: set[str] = set()
+        for page in self.layout["pages"]:
+            label, n = page["name"], 2
+            while label in used:
+                label, n = f"{page['name']} ({n})", n + 1
+            used.add(label)
+            labels.append((page["id"], label))
+        return labels
+
+    def find_page(self, page: str) -> str | None:
+        """A page by id, label or name (case-insensitive), for actions and the select."""
+        labels = self.page_labels()
+        for wanted in (page, page.strip().casefold()):
+            for page_id, label in labels:
+                if wanted in (page_id, label) or wanted == label.casefold():
+                    return page_id
+        return None
 
     def info(self) -> dict[str, Any]:
         """Facts for the editor's info page."""
@@ -508,16 +543,48 @@ class StreamAssistantDevice:
         self._update_effective_layout()
         self._refresh()
 
-    async def async_show_page(self, page_id: str) -> None:
-        """Switch the deck to another page."""
+    async def async_show_page(self, page_id: str, return_after: int | None = None) -> None:
+        """Switch the deck to another page.
+
+        With return_after, the deck goes back to the page it showed before once that many
+        seconds pass without a press. Any other page change cancels the return.
+        """
         if self.page(page_id) is None:
             return
+        previous = self.current_page
+        self._cancel_page_return()
+        if return_after and previous != page_id:
+            self._page_return = (previous, return_after, None)
+            self._restart_page_return()
         self.current_page = page_id
         self._cancel_timers()
         self._stop_blinking()
         self._track_page_entities()
         self._schedule_repaint()
         async_dispatcher_send(self.hass, signal_state(self.key))
+
+    @callback
+    def _restart_page_return(self) -> None:
+        """(Re)start the countdown back to the page shown before show_page."""
+        if not self._page_return:
+            return
+        previous, seconds, cancel = self._page_return
+        if cancel:
+            cancel()
+
+        @callback
+        def _go_back(_now: Any) -> None:
+            self._page_return = None
+            target = previous if self.page(previous) is not None else ROOT_PAGE_ID
+            self.hass.async_create_task(self.async_show_page(target))
+
+        self._page_return = (previous, seconds, async_call_later(self.hass, seconds, _go_back))
+
+    @callback
+    def _cancel_page_return(self) -> None:
+        if self._page_return and (cancel := self._page_return[2]):
+            cancel()
+        self._page_return = None
 
     def _actions(self, index: int) -> tuple[dict[str, Any], dict[str, Any]]:
         page = self.page(self.current_page)
@@ -762,6 +829,8 @@ class StreamAssistantDevice:
 
     def _only_wakes(self) -> bool:
         """Count activity; True when it only woke the dimmed display (never on pedals: nothing to wake)."""
+        # Someone uses the page show_page brought up: do not take it away yet
+        self._restart_page_return()
         woke = self.behavior.async_activity()
         return woke and bool(self.model and self.model.has_display)
 

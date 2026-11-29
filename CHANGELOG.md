@@ -9,6 +9,12 @@ the same version. Versions before 0.8.0b1 were not released.
 
 ### Added
 
+- Entities to control a deck from automations: switches for *Night brightness* and *Fade
+  out when idle*, a *Wake* button, and a *Page* select that shows and changes the page on
+  the deck.
+- Action `stream_assistant.show_page`: shows a page by name, optionally going back to the
+  page shown before after some seconds without a press (e.g. a door page when the
+  doorbell rings).
 - Diagnostics download (*Download diagnostics* on the entry or on a deck's device page):
   integration version, entry, connection state, capabilities, layouts and linked
   templates of the decks, and for bridges their version and features. Tokens, addresses

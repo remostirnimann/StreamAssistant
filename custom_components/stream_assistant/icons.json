@@ -1,0 +1,36 @@
+{
+  "entity": {
+    "button": {
+      "wake": {
+        "default": "mdi:gesture-tap"
+      }
+    },
+    "select": {
+      "page": {
+        "default": "mdi:book-open-page-variant"
+      }
+    },
+    "switch": {
+      "idle_fade": {
+        "default": "mdi:sleep",
+        "state": {
+          "off": "mdi:sleep-off"
+        }
+      },
+      "night_brightness": {
+        "default": "mdi:weather-night"
+      }
+    }
+  },
+  "services": {
+    "clear_key": {
+      "service": "mdi:eraser"
+    },
+    "set_key": {
+      "service": "mdi:image-edit"
+    },
+    "show_page": {
+      "service": "mdi:book-open-page-variant"
+    }
+  }
+}
