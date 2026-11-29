@@ -23,6 +23,7 @@ from .render import KeyVisual
 OFFLINE_BG = "#3a3a3a"
 OFFLINE_FG = "#9aa3ad"
 NAV_BG = "#3a3a3a"
+CONFIRM_BG = "#f9a825"
 EMPTY_BG = "#000000"
 
 ON_STATES = {
@@ -164,8 +165,8 @@ STATE_LABELS = {
     },
 }
 UI_LABELS = {
-    "de": {"back": "Zurück"},
-    "en": {"back": "Back"},
+    "de": {"back": "Zurück", "confirm": "Sicher?", "confirm_hint": "Nochmals drücken"},
+    "en": {"back": "Back", "confirm": "Sure?", "confirm_hint": "Press again"},
 }
 
 
@@ -356,6 +357,14 @@ def page_key_visual(hass: HomeAssistant, page: dict[str, Any], index: int) -> Ke
     """What a key of a page shows right now."""
     key, is_back = page_key_slot(page, index)
     return back_visual(hass) if is_back else key_visual(hass, key)
+
+
+def confirm_visual(hass: HomeAssistant) -> KeyVisual:
+    """A key waiting for the second press of a confirmation."""
+    labels = UI_LABELS[_lang(hass)]
+    return KeyVisual(
+        title=labels["confirm"], subtitle=labels["confirm_hint"], icon="gesture-tap", background=CONFIRM_BG
+    )
 
 
 def back_visual(hass: HomeAssistant) -> KeyVisual:

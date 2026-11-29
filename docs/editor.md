@@ -84,6 +84,14 @@ never matches. Dials use rules for their touch strip segment the same way.
 When a key has no long-press action, its short press runs **as the key goes down**, which
 feels instant. With a long-press action, the short press runs on release before 0.5 s.
 
+**Ask for confirmation** protects keys that should not run by accident, such as a garage
+door, an alarm or a lock. The first press only arms the key: it turns yellow and shows
+*Sure? Press again*. A second press within 3 seconds runs the action (the long-press
+action, if the key was armed with a long press). Otherwise the key goes back to normal and
+nothing happens. Keys that only open a page or go back never ask. On dials it applies to
+pushing and tapping the touch strip, not to turning. The key's events fire for both
+presses as usual.
+
 **Run** next to an action does it now, exactly like a press on the deck (events and action),
 also with unsaved changes. **Clear key** empties the key.
 
