@@ -5,6 +5,15 @@ All notable changes to Stream Assistant. Format based on
 Home Assistant integration (`manifest.json`); since 0.8.0b1 the bridge is released with
 the same version. Versions before 0.8.0b1 were not released.
 
+## [Unreleased]
+
+### Added
+
+- Diagnostics download (*Download diagnostics* on the entry or on a deck's device page):
+  integration version, entry, connection state, capabilities, layouts and linked
+  templates of the decks, and for bridges their version and features. Tokens, addresses
+  and serial numbers are redacted.
+
 ## [0.10.0] - 2026-11-29
 
 ### Added
