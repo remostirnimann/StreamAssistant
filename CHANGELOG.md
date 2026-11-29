@@ -17,6 +17,8 @@ the same version. Versions before 0.8.0b1 were not released.
   empty, and a report lists what was not taken over or was changed. Profiles of the app
   before 6.0, of 6.x and of 7.x are read. See `docs/elgato-import.md`.
 - Buy Me a Coffee link in the README and the documentation.
+- Editor: keys and dials can be moved by drag and drop. Dropping one on another swaps
+  them; dropping it on a page tab moves it to the first free place of that page.
 
 ### Changed
 

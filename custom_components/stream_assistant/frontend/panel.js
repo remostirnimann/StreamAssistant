@@ -2,6 +2,7 @@
 // Talks to the integration over the WebSocket API (stream_assistant/*).
 
 const ROOT_PAGE = "main";
+const DRAG_TYPE = "application/x-stream-assistant-control";
 const DEFAULT_KEY = () => ({
   title: "",
   icon: null,
@@ -56,7 +57,8 @@ const T = {
     confirmDelete: "Ordner und alle Tasten darin löschen?",
     showOnDeck: "Auf Deck anzeigen",
     shownOnDeck: "Wird angezeigt",
-    hint: "Taste anklicken zum Bearbeiten. Vorschau mit Live-Zuständen.",
+    hint: "Taste anklicken zum Bearbeiten, ziehen zum Verschieben (auch auf eine andere Seite). Vorschau mit Live-Zuständen.",
+    pageFull: "Auf «{page}» ist kein Platz frei.",
     key: "Taste",
     row: "Reihe",
     col: "Spalte",
@@ -284,7 +286,8 @@ const T = {
     confirmDelete: "Delete the folder and all its keys?",
     showOnDeck: "Show on deck",
     shownOnDeck: "Shown on deck",
-    hint: "Click a key to edit it. Preview uses live states.",
+    hint: "Click a key to edit it, drag it to move it (also onto another page). Preview uses live states.",
+    pageFull: "There is no free place on “{page}”.",
     key: "Key",
     row: "Row",
     col: "Column",
@@ -1207,6 +1210,114 @@ class StreamAssistantPanel extends HTMLElement {
     this.shadowRoot.addEventListener("click", (ev) => this._onClick(ev));
     this.shadowRoot.addEventListener("input", (ev) => this._onInput(ev));
     this.shadowRoot.addEventListener("change", (ev) => this._onChange(ev));
+    this.shadowRoot.addEventListener("dragstart", (ev) => this._onDragStart(ev));
+    this.shadowRoot.addEventListener("dragover", (ev) => this._onDragOver(ev));
+    this.shadowRoot.addEventListener("drop", (ev) => this._onDrop(ev));
+    this.shadowRoot.addEventListener("dragend", () => this._endDrag());
+  }
+
+  // Drag and drop: a key or dial onto another of its kind swaps them; onto a page tab moves it there
+  _onDragStart(ev) {
+    const el = ev.target.closest?.('[data-role="key"][draggable="true"]');
+    if (!el) return;
+    const sel = el.dataset.key;
+    this._drag = { pageId: this.pageId, sel: sel.startsWith("d") ? sel : Number(sel) };
+    ev.dataTransfer.effectAllowed = "move";
+    ev.dataTransfer.setData(DRAG_TYPE, sel);
+  }
+
+  _dropTarget(ev) {
+    if (!this._drag || !ev.dataTransfer?.types.includes(DRAG_TYPE)) return null;
+    const el = ev.target.closest?.('[data-role="key"], [data-role="page"]');
+    if (!el) return null;
+    if (el.dataset.role === "page") {
+      return el.dataset.page !== this._drag.pageId ? { el, page: el.dataset.page } : null;
+    }
+    const raw = el.dataset.key;
+    const sel = raw.startsWith("d") ? raw : Number(raw);
+    if (sel === this._drag.sel || isDial(sel) !== isDial(this._drag.sel) || this._isBackKey(sel)) return null;
+    return { el, sel };
+  }
+
+  _onDragOver(ev) {
+    const target = this._dropTarget(ev);
+    if (this._dropEl && this._dropEl !== target?.el) this._dropEl.classList.remove("drop");
+    this._dropEl = target?.el || null;
+    if (!target) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = "move";
+    target.el.classList.add("drop");
+  }
+
+  _onDrop(ev) {
+    const target = this._dropTarget(ev);
+    const drag = this._drag;
+    this._endDrag();
+    if (!target || drag.pageId !== this.pageId) return;
+    ev.preventDefault();
+    if (target.page) this._moveToPage(drag.sel, target.page);
+    else this._swapControls(drag.sel, target.sel);
+  }
+
+  _endDrag() {
+    this._dropEl?.classList.remove("drop");
+    this._dropEl = null;
+    this._drag = null;
+  }
+
+  _controls(page, dial) {
+    if (!dial) return page.keys;
+    if (!page.dials) page.dials = {};
+    return page.dials;
+  }
+
+  _swapControls(from, to) {
+    const dial = isDial(from);
+    const controls = this._controls(this.page, dial);
+    const [a, b] = dial ? [String(dialIndex(from)), String(dialIndex(to))] : [String(from), String(to)];
+    const moving = controls[a];
+    if (controls[b]) controls[a] = controls[b];
+    else delete controls[a];
+    controls[b] = moving;
+    // Keep the old preview images in place until the new preview arrives
+    const images = dial ? this.dialImages : this.images;
+    const [i, j] = dial ? [dialIndex(from), dialIndex(to)] : [from, to];
+    [images[i], images[j]] = [images[j], images[i]];
+    if (this.selected === from) this.selected = to;
+    else if (this.selected === to) this.selected = from;
+    this._changed();
+    this._renderDeck();
+    this._renderForm();
+  }
+
+  _moveToPage(sel, pageId) {
+    const target = this.draft.pages.find((p) => p.id === pageId);
+    const model = this.info?.model;
+    if (!target || !model) return;
+    const dial = isDial(sel);
+    const controls = this._controls(target, dial);
+    const count = dial ? model.dials : model.key_count;
+    // In folders the first key always goes back
+    let free = null;
+    for (let n = !dial && target.parent ? 1 : 0; n < count && free === null; n += 1) {
+      if (!controls[String(n)]) free = n;
+    }
+    if (free === null) {
+      const name = target.id === ROOT_PAGE ? this.t.root : target.name;
+      this.message = this.t.pageFull.replace("{page}", name);
+      this._renderStatus();
+      return;
+    }
+    const source = this._controls(this.page, dial);
+    const index = String(dial ? dialIndex(sel) : sel);
+    controls[String(free)] = source[index];
+    delete source[index];
+    if (dial) this.dialImages[dialIndex(sel)] = undefined;
+    else this.images[sel] = undefined;
+    if (this.selected === sel) this.selected = null;
+    this._changed();
+    this._renderDeck();
+    this._renderForm();
   }
 
   _renderAll() {
@@ -1583,7 +1694,7 @@ class StreamAssistantPanel extends HTMLElement {
       const key = this._key(i);
       const label = `${this.t.key} ${i + 1}${key?.title ? `: ${key.title}` : ""}`;
       cells.push(
-        `<button class="key ${this.selected === i ? "selected" : ""} ${!key && !this._isBackKey(i) ? "blank" : ""}" data-role="key" data-key="${i}" aria-label="${esc(label)}">${img}</button>`
+        `<button class="key ${this.selected === i ? "selected" : ""} ${!key && !this._isBackKey(i) ? "blank" : ""}" data-role="key" data-key="${i}" ${key && !this._isBackKey(i) ? 'draggable="true"' : ""} aria-label="${esc(label)}">${img}</button>`
       );
     }
     if (model.dials) cells.push(this._dialsHtml(model));
@@ -1600,11 +1711,12 @@ class StreamAssistantPanel extends HTMLElement {
       const dial = this._key(sel);
       const label = `${t.dial} ${i + 1}${dial?.title ? `: ${dial.title}` : ""}`;
       const state = `${this.selected === sel ? "selected" : ""} ${dial ? "" : "blank"}`;
+      const drag = dial ? 'draggable="true"' : "";
       const img = this.dialImages[i] ? `<img alt="" src="data:image/jpeg;base64,${this.dialImages[i]}">` : "";
       if (model.touch_width) {
-        segments.push(`<button class="segment ${state}" data-role="key" data-key="${sel}" aria-label="${esc(`${t.touchStrip} · ${label}`)}">${img}</button>`);
+        segments.push(`<button class="segment ${state}" data-role="key" data-key="${sel}" ${drag} aria-label="${esc(`${t.touchStrip} · ${label}`)}">${img}</button>`);
       }
-      knobs.push(`<button class="knob ${state}" data-role="key" data-key="${sel}" aria-label="${esc(label)}"><ha-icon icon="mdi:knob"></ha-icon></button>`);
+      knobs.push(`<button class="knob ${state}" data-role="key" data-key="${sel}" ${drag} aria-label="${esc(label)}"><ha-icon icon="mdi:knob"></ha-icon></button>`);
     }
     const ratio = model.touch_width ? `${model.touch_width / model.dials} / ${model.touch_height}` : "1";
     return `${segments.length ? `<div class="strip" style="--dials:${model.dials};--segment:${ratio}">${segments.join("")}</div>` : ""}
@@ -2258,6 +2370,8 @@ const STYLE = `
   .knob.blank { border: 2px dashed #4a4d52; }
   .segment.selected::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 3px var(--primary-color); }
   .knob.selected { outline: 3px solid var(--primary-color); }
+  [draggable="true"] { cursor: grab; }
+  .key.drop, .knob.drop, .segment.drop, .tab.drop { outline: 3px dashed var(--accent-color, #ff9800); outline-offset: 3px; }
   .hint { margin: 0; font-size: 13px; color: var(--secondary-text-color); text-align: center; }
   .form-head { display: flex; align-items: baseline; gap: 12px; }
   .form-head h2 { white-space: nowrap; }
