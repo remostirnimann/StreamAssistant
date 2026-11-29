@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import Callable, Coroutine
 from pathlib import Path
 import sys
+import time
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -36,6 +37,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from fake_dock import DECK_SERIAL, DOCK_SERIAL, MK2_PID, FakeDock
 
 DOCK_PORT = 5343
+# Seconds between checks in wait_for
+WAIT_STEP = 0.02
 
 __all__ = [
     "DECK_SERIAL",
@@ -54,10 +57,18 @@ type SetupEntry = Callable[[MockConfigEntry], Coroutine[Any, Any, MockConfigEntr
 
 
 async def wait_for(predicate: Callable[[], bool], timeout: float = 5) -> None:
-    """Let the event loop run until predicate holds (connections run outside hass' task tracking)."""
-    async with asyncio.timeout(timeout):
-        while not predicate():
-            await asyncio.sleep(0.02)
+    """Let the event loop run until predicate holds (connections run outside hass' task tracking).
+
+    Waits in the executor instead of with asyncio.sleep: with the `freezer` fixture the
+    loop's clock stands still, so asyncio timers (and timeouts) would never fire.
+    """
+    loop = asyncio.get_running_loop()
+    for _ in range(round(timeout / WAIT_STEP)):
+        if predicate():
+            return
+        await loop.run_in_executor(None, time.sleep, WAIT_STEP)
+    if not predicate():
+        raise TimeoutError(f"condition not met within {timeout} s")
 
 
 def entity_id(hass: HomeAssistant, domain: str, unique_id: str) -> str:
