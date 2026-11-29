@@ -125,6 +125,18 @@ def test_page_folders_named_by_the_app() -> None:
     assert _convert(ep.mk2_profile(app_names=True), "mk2").layout == _convert(ep.mk2_profile(), "mk2").layout
 
 
+def test_go_to_page_counts_from_one() -> None:
+    """Go-to-page keys number pages from 1, as the app shows them; numbers outside are skipped."""
+    nav = {f"{n},1": ep.action("com.elgato.streamdeck.page.goto", f"To {n}", {"PageIndex": n}) for n in range(1, 4)} | {
+        "4,1": ep.action("com.elgato.streamdeck.page.goto", "Nowhere", {"PageIndex": 0})
+    }
+    pages = {page_id: ep.page(nav) for page_id in (ep.P1, ep.P2, ep.P3)}
+    result = _convert(ep.zip_bytes(ep.profile_v2("Nav", pages, [ep.P1, ep.P2, ep.P3])), "mk2")
+    keys = _pages(result)["page2"]["keys"]
+    assert [keys[str(5 + n)]["short"]["page"] for n in range(1, 4)] == ["main", "page2", "page3"]
+    assert ("unsupported", "Page 2", 4, 1) in _reasons(result)
+
+
 def test_smaller_and_larger_decks() -> None:
     small = _convert(ep.mk2_profile(), "grid_3x2", language="de")
     pages = _pages(small)

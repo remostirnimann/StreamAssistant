@@ -716,7 +716,7 @@ def _convert(
             settings = action.get("Settings") if isinstance(action.get("Settings"), dict) else {}
             raw = settings.get("page", settings.get("PageIndex", settings.get("pageIndex")))
             try:
-                index = int(raw)
+                index = int(raw) - 1  # the app counts pages from 1
             except (TypeError, ValueError):
                 index = -1
         elif page_index is None:
