@@ -2463,6 +2463,7 @@ const STYLE = `
   .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .icon-input { display: flex; align-items: center; gap: 8px; }
   .color-auto { display: flex; align-items: center; gap: 8px; }
+  .color-auto input[type=color] { flex: 0 0 48px; width: 48px; }
   .form-foot { display: flex; justify-content: flex-end; margin-top: 20px; }
   .header-views { display: flex; align-self: stretch; margin-left: auto; gap: 4px; }
   .header-tab { display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; border: none; border-bottom: 2px solid transparent; background: transparent; color: inherit; opacity: 0.75; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
