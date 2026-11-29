@@ -56,6 +56,19 @@ from a searchable list with suggestions that fit the entity:
 
 ![Choosing an entity](images/editor-entity-picker.png)
 
+**Conditional style** changes how the key looks while a condition holds, for example red
+while a window is open or a warning icon from 25 °C. Each rule checks an entity (empty: the
+key's own) or one of its attributes:
+
+- **is / is not** a value: text without regard to case, or numbers (`25` and `25.0` are the
+  same);
+- **above / below** a number; a decimal comma works too.
+
+While it holds, the rule sets the background, the text colour and/or the icon (*unchanged*
+keeps the key's own) and can make the key blink. Up to eight rules per key; the first that
+matches applies, so put the most important one first. A rule whose entity is unavailable
+never matches. Dials use rules for their touch strip segment the same way.
+
 **Actions** for a **short press** and a **long press** (held 0.5 s):
 
 | Action | What it does |

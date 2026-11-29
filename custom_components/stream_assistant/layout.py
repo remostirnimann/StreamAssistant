@@ -25,7 +25,20 @@ KEY:
       "font_size": null,
       "image": null,                    # path on the HA host
       "short": ACTION,
-      "long": ACTION
+      "long": ACTION,
+      "rules": [RULE, ...]               # conditional style, the first that matches applies
+    }
+
+RULE (changes how a key looks while a condition holds):
+    {
+      "entity_id": null,                # null = the key's entity
+      "attribute": null,                # compare this attribute instead of the state
+      "operator": "is",                 # is | is_not | above | below
+      "value": "on",                    # above / below compare numbers
+      "color": "#c62828",               # background, null = unchanged
+      "text_color": null,               # null = unchanged
+      "icon": "mdi:window-open",        # null = unchanged
+      "blink": false
     }
 
 DIAL (a rotary encoder and its part of the touch strip above it):
@@ -78,6 +91,28 @@ DEFAULT_ON_COLOR = "#f2b134"
 DEFAULT_OFF_COLOR = "#2b2b2b"
 
 HEX_COLOR = vol.Match(r"^#[0-9a-fA-F]{6}$")
+MDI_ICON = vol.Match(r"^mdi:[a-z0-9-]+$")
+
+OPERATOR_IS = "is"
+OPERATOR_IS_NOT = "is_not"
+OPERATOR_ABOVE = "above"
+OPERATOR_BELOW = "below"
+MAX_RULES = 8
+
+RULE_SCHEMA = vol.Schema(
+    {
+        vol.Optional("entity_id", default=None): vol.Any(None, cv.entity_id),
+        vol.Optional("attribute", default=None): vol.Any(None, vol.All(cv.string, vol.Length(min=1, max=64))),
+        vol.Optional("operator", default=OPERATOR_IS): vol.In(
+            [OPERATOR_IS, OPERATOR_IS_NOT, OPERATOR_ABOVE, OPERATOR_BELOW]
+        ),
+        vol.Optional("value", default=""): vol.All(vol.Coerce(str), vol.Length(max=64)),
+        vol.Optional("color", default=None): vol.Any(None, HEX_COLOR),
+        vol.Optional("text_color", default=None): vol.Any(None, HEX_COLOR),
+        vol.Optional("icon", default=None): vol.Any(None, MDI_ICON),
+        vol.Optional("blink", default=False): bool,
+    }
+)
 
 ACTION_SCHEMA = vol.Schema(
     vol.Any(
@@ -96,8 +131,8 @@ ACTION_SCHEMA = vol.Schema(
 KEY_SCHEMA = vol.Schema(
     {
         vol.Optional("title", default=""): vol.All(cv.string, vol.Length(max=40)),
-        vol.Optional("icon", default=None): vol.Any(None, vol.Match(r"^mdi:[a-z0-9-]+$")),
-        vol.Optional("icon_off", default=None): vol.Any(None, vol.Match(r"^mdi:[a-z0-9-]+$")),
+        vol.Optional("icon", default=None): vol.Any(None, MDI_ICON),
+        vol.Optional("icon_off", default=None): vol.Any(None, MDI_ICON),
         vol.Optional("entity_id", default=None): vol.Any(None, cv.entity_id),
         vol.Optional("second_line", default=SECOND_LINE_STATE): vol.In(
             [SECOND_LINE_STATE, SECOND_LINE_TEXT, SECOND_LINE_NONE]
@@ -110,6 +145,7 @@ KEY_SCHEMA = vol.Schema(
         vol.Optional("image", default=None): vol.Any(None, cv.string),
         vol.Optional("short", default=lambda: {"type": ACTION_NONE}): ACTION_SCHEMA,
         vol.Optional("long", default=lambda: {"type": ACTION_NONE}): ACTION_SCHEMA,
+        vol.Optional("rules", default=list): vol.All([RULE_SCHEMA], vol.Length(max=MAX_RULES)),
     }
 )
 

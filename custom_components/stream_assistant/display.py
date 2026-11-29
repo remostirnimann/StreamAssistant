@@ -8,7 +8,16 @@ from typing import Any
 from homeassistant.const import ATTR_FRIENDLY_NAME, ATTR_UNIT_OF_MEASUREMENT, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State
 
-from .layout import BACK_KEY, SECOND_LINE_NONE, SECOND_LINE_STATE, SECOND_LINE_TEXT
+from .layout import (
+    BACK_KEY,
+    OPERATOR_ABOVE,
+    OPERATOR_BELOW,
+    OPERATOR_IS,
+    OPERATOR_IS_NOT,
+    SECOND_LINE_NONE,
+    SECOND_LINE_STATE,
+    SECOND_LINE_TEXT,
+)
 from .render import KeyVisual
 
 OFFLINE_BG = "#3a3a3a"
@@ -161,6 +170,8 @@ UI_LABELS = {
 
 
 BLANK = KeyVisual(background=EMPTY_BG)
+# Share of the background colour left in the dark half of a blinking key
+BLINK_DIM = 0.25
 
 
 def _lang(hass: HomeAssistant) -> str:
@@ -256,6 +267,75 @@ def entity_level(state: State | None) -> float | None:
     return None
 
 
+def control_entities(control: dict[str, Any] | None) -> set[str]:
+    """Entities whose changes change how a key or dial looks: its own and those of its rules."""
+    if not control:
+        return set()
+    own = control.get("entity_id")
+    found = {own} if own else set()
+    for rule in control.get("rules") or []:
+        if entity := rule.get("entity_id") or own:
+            found.add(entity)
+    return found
+
+
+def _number(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        return float(str(value).replace(",", "."))
+    except ValueError:
+        return None
+
+
+def rule_matches(hass: HomeAssistant, rule: dict[str, Any], own_entity: str | None) -> bool:
+    """Whether a rule's condition holds now; an unavailable or missing entity never matches."""
+    entity_id = rule.get("entity_id") or own_entity
+    state = hass.states.get(entity_id) if entity_id else None
+    if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+        return False
+    if attribute := rule.get("attribute"):
+        if attribute not in state.attributes:
+            return False
+        current = state.attributes[attribute]
+    else:
+        current = state.state
+    wanted = str(rule.get("value", ""))
+    operator = rule.get("operator", OPERATOR_IS)
+    if operator in (OPERATOR_ABOVE, OPERATOR_BELOW):
+        have, limit = _number(current), _number(wanted)
+        if have is None or limit is None:
+            return False
+        return have > limit if operator == OPERATOR_ABOVE else have < limit
+    have_number, wanted_number = _number(current), _number(wanted)
+    if have_number is not None and wanted_number is not None:
+        equal = have_number == wanted_number
+    else:
+        equal = str(current).strip().casefold() == wanted.strip().casefold()
+    return not equal if operator == OPERATOR_IS_NOT else equal
+
+
+def apply_rules(hass: HomeAssistant, control: dict[str, Any], visual: KeyVisual) -> KeyVisual:
+    """The visual changed by the first rule that matches (unchanged without one)."""
+    for rule in control.get("rules") or []:
+        if rule_matches(hass, rule, control.get("entity_id")):
+            return dataclasses.replace(
+                visual,
+                background=rule.get("color") or visual.background,
+                foreground=rule.get("text_color") or visual.foreground,
+                icon=_icon_name(rule.get("icon")) or visual.icon,
+                blink=bool(rule.get("blink")),
+            )
+    return visual
+
+
+def blink_dimmed(visual: KeyVisual) -> KeyVisual:
+    """The dark half of a blinking key: the same key with its background faded towards black."""
+    colour = visual.background.lstrip("#")
+    dimmed = "#" + "".join(f"{int(int(colour[i : i + 2], 16) * BLINK_DIM):02x}" for i in (0, 2, 4))
+    return dataclasses.replace(visual, background=dimmed, blink=False)
+
+
 def page_dial_visual(hass: HomeAssistant, page: dict[str, Any], index: int) -> KeyVisual:
     """What a dial's part of the touch strip shows right now."""
     dial = page.get("dials", {}).get(str(index))
@@ -325,7 +405,7 @@ def key_visual(hass: HomeAssistant, key: dict[str, Any] | None) -> KeyVisual:
     if second == SECOND_LINE_NONE:
         subtitle = ""
 
-    return KeyVisual(
+    visual = KeyVisual(
         title=title,
         subtitle=subtitle,
         icon=icon,
@@ -334,3 +414,4 @@ def key_visual(hass: HomeAssistant, key: dict[str, Any] | None) -> KeyVisual:
         font_size=key.get("font_size"),
         image=key.get("image"),
     )
+    return apply_rules(hass, key, visual)

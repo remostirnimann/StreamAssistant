@@ -31,6 +31,8 @@ class KeyVisual:
     image: str | None = None
     # 0..1 shown as a bar on touch strip segments (brightness, volume, position, ...)
     level: float | None = None
+    # The deck alternates this visual with a dimmed one (see display.blink_dimmed)
+    blink: bool = False
 
 
 @cache

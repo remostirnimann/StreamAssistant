@@ -5,6 +5,15 @@ All notable changes to Stream Assistant. Format based on
 Home Assistant integration (`manifest.json`); since 0.8.0b1 the bridge is released with
 the same version. Versions before 0.8.0b1 were not released.
 
+## [Unreleased]
+
+### Added
+
+- Conditional style: rules on a key or dial change its background, text colour and icon,
+  or make it blink, while an entity (the key's own or another) or one of its attributes is
+  or is not a value, or is above or below a number. Set in the editor, up to eight per
+  key; the first rule that matches applies.
+
 ## [0.10.0] - 2026-11-29
 
 ### Added
