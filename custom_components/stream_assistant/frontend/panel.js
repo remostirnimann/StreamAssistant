@@ -41,6 +41,8 @@ const ADJUSTABLE = {
 };
 // Selection: a key index (number) or "d<index>" for a dial
 const isDial = (sel) => typeof sel === "string";
+const MAX_RULES = 8;
+const DEFAULT_RULE = () => ({ entity_id: null, attribute: null, operator: "is", value: "on", color: "#c62828", text_color: null, icon: null, blink: false });
 const dialIndex = (sel) => Number(sel.slice(1));
 
 const T = {
@@ -113,6 +115,24 @@ const T = {
     noEntity: "Keine Entity",
     choose: "Wählen",
     remove: "Entfernen",
+    sectionRules: "Bedingter Stil",
+    rulesHelp: "Ändert das Aussehen, solange eine Bedingung zutrifft, z. B. rot bei offenem Fenster oder ab 25 °C. Die erste zutreffende Regel gilt. «über» und «unter» vergleichen Zahlen.",
+    rule: "Regel {n}",
+    ruleEntity: "Entität",
+    ruleOwnEntity: "Entität der Taste",
+    ruleAttribute: "Attribut",
+    ruleAttributeHint: "leer = Zustand",
+    ruleOperator: "Bedingung",
+    ruleValue: "Wert",
+    ruleColor: "Hintergrund",
+    ruleTextColor: "Textfarbe",
+    ruleIcon: "Icon",
+    ruleKeep: "unverändert",
+    ruleBlink: "Blinken",
+    ruleAdd: "Regel hinzufügen",
+    ruleUp: "Nach oben",
+    ruleDelete: "Regel löschen",
+    operators: { is: "ist", is_not: "ist nicht", above: "über", below: "unter" },
     moreResults: "Weitere Treffer vorhanden – Suche oder Filter verfeinern.",
     noResults: "Keine Treffer.",
     pickIcon: "Icon wählen",
@@ -342,6 +362,24 @@ const T = {
     noEntity: "No entity",
     choose: "Choose",
     remove: "Remove",
+    sectionRules: "Conditional style",
+    rulesHelp: "Changes the look while a condition holds, e.g. red while a window is open or from 25 °C. The first rule that matches applies. “above” and “below” compare numbers.",
+    rule: "Rule {n}",
+    ruleEntity: "Entity",
+    ruleOwnEntity: "The key's entity",
+    ruleAttribute: "Attribute",
+    ruleAttributeHint: "empty = state",
+    ruleOperator: "Condition",
+    ruleValue: "Value",
+    ruleColor: "Background",
+    ruleTextColor: "Text colour",
+    ruleIcon: "Icon",
+    ruleKeep: "unchanged",
+    ruleBlink: "Blink",
+    ruleAdd: "Add rule",
+    ruleUp: "Move up",
+    ruleDelete: "Delete rule",
+    operators: { is: "is", is_not: "is not", above: "above", below: "below" },
     moreResults: "More results available – refine the search or filters.",
     noResults: "No results.",
     pickIcon: "Choose icon",
@@ -740,7 +778,7 @@ class StreamAssistantPanel extends HTMLElement {
   _maybeRefreshForStates() {
     if (!this.page || !this._hass) return;
     const ids = [...Object.values(this.page.keys), ...Object.values(this.page.dials || {})]
-      .map((k) => k.entity_id)
+      .flatMap((k) => [k.entity_id, ...(k.rules || []).map((r) => r.entity_id)])
       .filter(Boolean);
     const stamp = ids.map((id) => this._hass.states[id]?.last_updated || "").join("|");
     if (stamp !== this._entityStamps) {
@@ -756,6 +794,16 @@ class StreamAssistantPanel extends HTMLElement {
       if (!out[field]) out[field] = null;
     }
     if (out.font_size === "" || out.font_size === undefined) out.font_size = null;
+    out.rules = (out.rules || []).map((rule) => ({
+      ...rule,
+      entity_id: rule.entity_id || null,
+      attribute: (rule.attribute || "").trim() || null,
+      value: String(rule.value ?? ""),
+      color: rule.color || null,
+      text_color: rule.text_color || null,
+      icon: rule.icon || null,
+      blink: Boolean(rule.blink),
+    }));
     if ("rotate" in out) {
       const step = parseFloat(out.step);
       out.step = step > 0 ? step : null;
@@ -1934,6 +1982,11 @@ class StreamAssistantPanel extends HTMLElement {
         </div>
       </div>
       <div class="section">
+        <h3>${t.sectionRules}</h3>
+        <p class="help">${t.rulesHelp}</p>
+        ${this._rulesHtml(key)}
+      </div>
+      <div class="section">
         <h3>${t.sectionActions}</h3>
         ${dial ? this._rotateFields(key) : ""}
         ${this._actionFields("short", key.short)}
@@ -1943,6 +1996,43 @@ class StreamAssistantPanel extends HTMLElement {
         <button class="btn danger" data-role="clear-key">${dial ? t.clearDial : t.clearKey}</button>
       </div>`;
     this._hydrateStateIcons(form);
+  }
+
+  _rulesHtml(key) {
+    const t = this.t;
+    const rules = key.rules || [];
+    const keep = (i, field, value, fallback) => `<span class="color-auto">
+        <input type="color" data-rule="${i}" data-rfield="${field}" value="${esc(value || fallback)}" ${value ? "" : "disabled"} aria-label="${esc(field === "color" ? t.ruleColor : t.ruleTextColor)}">
+        <label class="check"><input type="checkbox" data-role="rule-keep" data-rule="${i}" data-rkey="${field}" ${value ? "" : "checked"}>${t.ruleKeep}</label></span>`;
+    const items = rules.map((rule, i) => {
+      const operators = Object.entries(t.operators)
+        .map(([value, label]) => `<option value="${value}" ${rule.operator === value ? "selected" : ""}>${esc(label)}</option>`)
+        .join("");
+      return `<div class="rule">
+        <div class="rule-head"><b>${esc(t.rule.replace("{n}", i + 1))}</b><span class="spacer"></span>
+          ${i ? `<button type="button" class="icon-btn" data-role="rule-up" data-rule="${i}" aria-label="${esc(t.ruleUp)}"><ha-icon icon="mdi:arrow-up"></ha-icon></button>` : ""}
+          <button type="button" class="icon-btn" data-role="rule-delete" data-rule="${i}" aria-label="${esc(t.ruleDelete)}"><ha-icon icon="mdi:delete-outline"></ha-icon></button>
+        </div>
+        <div class="field"><span class="field-label">${t.ruleEntity}</span>${this._entityField(`rule${i}:entity_id`, rule.entity_id, t.ruleOwnEntity)}</div>
+        <div class="grid3">
+          <label>${t.ruleAttribute}<input data-rule="${i}" data-rfield="attribute" maxlength="64" value="${esc(rule.attribute || "")}" placeholder="${esc(t.ruleAttributeHint)}"></label>
+          <label>${t.ruleOperator}<select data-rule="${i}" data-rfield="operator">${operators}</select></label>
+          <label>${t.ruleValue}<input data-rule="${i}" data-rfield="value" maxlength="64" value="${esc(rule.value ?? "")}"></label>
+        </div>
+        <div class="grid2">
+          <label>${t.ruleColor}${keep(i, "color", rule.color, "#c62828")}</label>
+          <label>${t.ruleTextColor}${keep(i, "text_color", rule.text_color, "#ffffff")}</label>
+        </div>
+        <div class="field"><span class="field-label">${t.ruleIcon}</span>${this._iconField(`rule${i}:icon`, rule.icon, t.ruleKeep)}</div>
+        <label class="check"><input type="checkbox" data-rule="${i}" data-rfield="blink" ${rule.blink ? "checked" : ""}>${t.ruleBlink}</label>
+      </div>`;
+    });
+    const add = rules.length < MAX_RULES ? `<button type="button" class="btn small" data-role="rule-add">${t.ruleAdd}</button>` : "";
+    return `${items.join("")}<div>${add}</div>`;
+  }
+
+  _rule(index) {
+    return this._ensureKey(this.selected).rules?.[Number(index)];
   }
 
   _rotateFields(dial) {
@@ -1976,13 +2066,17 @@ class StreamAssistantPanel extends HTMLElement {
   _getTarget(target) {
     const [scope, field] = target.split(":");
     const key = this._key(this.selected) || DEFAULT_KEY();
+    const rule = /^rule(\d+)$/.exec(scope);
+    if (rule) return key.rules?.[Number(rule[1])]?.[field];
     return scope === "key" ? key[field] : key[scope]?.[field];
   }
 
   _setTarget(target, value) {
     const [scope, field] = target.split(":");
     const key = this._ensureKey(this.selected);
-    if (scope === "key") key[field] = value || null;
+    const rule = /^rule(\d+)$/.exec(scope);
+    if (rule) key.rules[Number(rule[1])][field] = value || null;
+    else if (scope === "key") key[field] = value || null;
     else key[scope][field] = value || null;
     // A new key with an entity should do the obvious thing right away
     if (scope === "key" && field === "entity_id" && value && key.short.type === "none") {
@@ -2038,12 +2132,12 @@ class StreamAssistantPanel extends HTMLElement {
     </div>`;
   }
 
-  _iconField(target, icon) {
+  _iconField(target, icon, emptyText) {
     const t = this.t;
     return `<div class="pick">
       <button type="button" class="pick-btn" data-role="pick-icon" data-target="${target}" aria-label="${esc(t.pickIcon)}">
         ${icon ? `<ha-icon icon="${esc(icon)}"></ha-icon>` : `<ha-icon class="muted" icon="mdi:auto-fix"></ha-icon>`}
-        <span class="pick-text"><span class="${icon ? "pick-main" : "pick-sub"}">${esc(icon ? icon.slice(4) : t.autoIcon)}</span></span>
+        <span class="pick-text"><span class="${icon ? "pick-main" : "pick-sub"}">${esc(icon ? icon.slice(4) : emptyText || t.autoIcon)}</span></span>
       </button>
       ${icon ? `<button type="button" class="icon-btn" data-role="pick-clear" data-target="${target}" aria-label="${esc(t.remove)}"><ha-icon icon="mdi:close"></ha-icon></button>` : ""}
     </div>`;
@@ -2252,6 +2346,15 @@ class StreamAssistantPanel extends HTMLElement {
       this._openIconPicker(target.dataset.target);
     } else if (role === "pick-clear") {
       this._setTarget(target.dataset.target, null);
+    } else if (role === "rule-add" || role === "rule-delete" || role === "rule-up") {
+      const key = this._ensureKey(this.selected);
+      const rules = (key.rules = key.rules || []);
+      const i = Number(target.dataset.rule);
+      if (role === "rule-add") rules.push(DEFAULT_RULE());
+      else if (role === "rule-delete") rules.splice(i, 1);
+      else [rules[i - 1], rules[i]] = [rules[i], rules[i - 1]];
+      this._changed();
+      this._renderForm();
     } else if (role === "pk-close") {
       this._closePicker();
     } else if (role === "pk-pick" || role === "pk-none") {
@@ -2312,6 +2415,11 @@ class StreamAssistantPanel extends HTMLElement {
       this._renderIconGrid();
       return;
     }
+    if (el.dataset.rfield && el.type !== "checkbox" && el.tagName !== "SELECT" && this.selected !== null) {
+      this._rule(el.dataset.rule)[el.dataset.rfield] = el.value;
+      this._changed();
+      return;
+    }
     if (el.dataset.field && this.selected !== null) {
       const key = this._ensureKey(this.selected);
       key[el.dataset.field] = el.value;
@@ -2370,6 +2478,14 @@ class StreamAssistantPanel extends HTMLElement {
       else this._renderAll();
     } else if (el.dataset.role === "link") {
       this._link(el.value);
+    } else if (el.dataset.rfield && (el.type === "checkbox" || el.tagName === "SELECT")) {
+      this._rule(el.dataset.rule)[el.dataset.rfield] = el.type === "checkbox" ? el.checked : el.value;
+      this._changed();
+    } else if (el.dataset.role === "rule-keep") {
+      const rule = this._rule(el.dataset.rule);
+      rule[el.dataset.rkey] = el.checked ? null : el.dataset.rkey === "color" ? "#c62828" : "#ffffff";
+      this._changed();
+      this._renderForm();
     } else if (el.dataset.role === "auto-text") {
       const key = this._ensureKey(this.selected);
       key.text_color = el.checked ? null : "#ffffff";
@@ -2454,6 +2570,8 @@ const STYLE = `
   h2 { margin: 0; font-size: 18px; font-weight: 500; }
   .sub { font-size: 13px; color: var(--secondary-text-color); }
   .section { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+  .rule { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--divider-color, #ccc); border-radius: 10px; }
+  .rule-head { display: flex; align-items: center; gap: 4px; }
   h3 { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--secondary-text-color); }
   label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--secondary-text-color); }
   label.check { flex-direction: row; align-items: center; gap: 6px; }
@@ -2463,6 +2581,7 @@ const STYLE = `
   .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .icon-input { display: flex; align-items: center; gap: 8px; }
   .color-auto { display: flex; align-items: center; gap: 8px; }
+  .color-auto input[type=color] { flex: 0 0 48px; width: 48px; }
   .form-foot { display: flex; justify-content: flex-end; margin-top: 20px; }
   .header-views { display: flex; align-self: stretch; margin-left: auto; gap: 4px; }
   .header-tab { display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; border: none; border-bottom: 2px solid transparent; background: transparent; color: inherit; opacity: 0.75; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }

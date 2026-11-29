@@ -74,13 +74,14 @@ const STATES = Object.fromEntries([
   state("sensor.outside", "14.2", { friendly_name: "Outside", unit_of_measurement: "°C", icon: "mdi:thermometer" }),
   state("script.good_night", "off", { friendly_name: "Good night", icon: "mdi:weather-night" }),
   state("alarm_control_panel.home", "armed_home", { friendly_name: "Alarm", icon: "mdi:shield-home" }),
+  state("binary_sensor.window", "off", { friendly_name: "Living room window", device_class: "window", icon: "mdi:window-closed" }),
 ].map((s) => [s.entity_id, s]));
 const AREAS = { living: { area_id: "living", name: "Living room" }, kitchen: { area_id: "kitchen", name: "Kitchen" }, outside: { area_id: "outside", name: "Outside" } };
 const ENTITIES = {
   "light.living_room": { area_id: "living" }, "climate.living_room": { area_id: "living" }, "media_player.radio": { area_id: "living" },
   "scene.movie": { area_id: "living" }, "cover.blinds": { area_id: "living" }, "light.kitchen": { area_id: "kitchen" },
   "switch.coffee": { area_id: "kitchen" }, "cover.garage": { area_id: "outside" }, "lock.front_door": { area_id: "outside" },
-  "sensor.outside": { area_id: "outside" },
+  "sensor.outside": { area_id: "outside" }, "binary_sensor.window": { area_id: "living" },
 };
 
 const KEY_ENTITIES = ["light.living_room", "light.kitchen", "cover.blinds", "scene.movie", "media_player.radio", "climate.living_room",
@@ -96,6 +97,10 @@ function layoutFor(model) {
       entity_id: KEY_ENTITIES[n], second_line: "state", second_text: "",
       on_color: COLORS[n], off_color: "#2b2b2b", text_color: null, font_size: null, image: null,
       short: n === 9 ? { type: "page", page: "lights" } : KEY_ENTITIES[n] ? { type: "default" } : { type: "none" },
+      rules: n === 5 ? [
+        { entity_id: "binary_sensor.window", attribute: null, operator: "is", value: "on", color: "#c62828", text_color: null, icon: "mdi:window-open-variant", blink: true },
+        { entity_id: null, attribute: "current_temperature", operator: "below", value: "18", color: "#1565c0", text_color: null, icon: "mdi:snowflake", blink: false },
+      ] : [],
       long: n === 0 ? { type: "action", action: "light.turn_on", data: { entity_id: "light.living_room", brightness_pct: 100 }, target: {} } : { type: "none" },
     };
   }

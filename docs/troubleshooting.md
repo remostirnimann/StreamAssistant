@@ -71,9 +71,18 @@ cannot.
 Please [open an issue](https://github.com/remostirnimann/StreamAssistant/issues) with the
 model and a photo: most models are not tested on real hardware yet ([status](devices.md)).
 
+## Diagnostics
+
+For a bug report, attach the diagnostics file: *Settings → Devices & services → Stream
+Assistant*, menu ⋮ of the entry → **Download diagnostics** (or on a deck's device page, for
+that deck only). It holds the integration version, the entry, the connection state, what
+each deck can do, its layout and linked templates, and for bridges their version and
+features. Tokens, IP and MAC addresses and serial numbers are left out. The layouts contain
+entity ids; look through the file before posting it publicly if those are private.
+
 ## Logs
 
-For a bug report, turn on debug logging for a while (*Settings → Devices & services →
+For a bug report, also turn on debug logging for a while (*Settings → Devices & services →
 Stream Assistant → Enable debug logging*) or in `configuration.yaml`:
 
 ```yaml
