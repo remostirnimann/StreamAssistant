@@ -30,6 +30,11 @@ the deck shows is marked with a dot.
 
 Click a key in the preview to edit it.
 
+Drag a key onto another key to swap the two, or onto an empty place to move it there.
+Drag it onto a page tab to move it to the first free place of that page (in a folder,
+after the back key). Dials move the same way among the dials. On a touch screen, hold
+the key briefly before dragging it. Nothing is stored until you save.
+
 **State**
 
 - **Entity:** the key follows it: the colour shows on/off, the second line its state, and

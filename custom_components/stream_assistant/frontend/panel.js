@@ -2,6 +2,8 @@
 // Talks to the integration over the WebSocket API (stream_assistant/*).
 
 const ROOT_PAGE = "main";
+const DRAG_THRESHOLD = 6; // px a mouse moves before a drag starts
+const TOUCH_HOLD_MS = 350; // a touch held this long picks the key up
 const DEFAULT_KEY = () => ({
   title: "",
   icon: null,
@@ -56,7 +58,8 @@ const T = {
     confirmDelete: "Ordner und alle Tasten darin löschen?",
     showOnDeck: "Auf Deck anzeigen",
     shownOnDeck: "Wird angezeigt",
-    hint: "Taste anklicken zum Bearbeiten. Vorschau mit Live-Zuständen.",
+    hint: "Taste anklicken zum Bearbeiten, ziehen zum Verschieben (auch auf eine andere Seite). Vorschau mit Live-Zuständen.",
+    pageFull: "Auf «{page}» ist kein Platz frei.",
     key: "Taste",
     row: "Reihe",
     col: "Spalte",
@@ -284,7 +287,8 @@ const T = {
     confirmDelete: "Delete the folder and all its keys?",
     showOnDeck: "Show on deck",
     shownOnDeck: "Shown on deck",
-    hint: "Click a key to edit it. Preview uses live states.",
+    hint: "Click a key to edit it, drag it to move it (also onto another page). Preview uses live states.",
+    pageFull: "There is no free place on “{page}”.",
     key: "Key",
     row: "Row",
     col: "Column",
@@ -1207,6 +1211,182 @@ class StreamAssistantPanel extends HTMLElement {
     this.shadowRoot.addEventListener("click", (ev) => this._onClick(ev));
     this.shadowRoot.addEventListener("input", (ev) => this._onInput(ev));
     this.shadowRoot.addEventListener("change", (ev) => this._onChange(ev));
+    // Dragging uses pointer events: HTML drag and drop cannot drag buttons in Firefox, needs
+    // workarounds on touch screens, and stops when a preview repaints the dragged key
+    this.shadowRoot.addEventListener("pointerdown", (ev) => this._onPointerDown(ev));
+    this.shadowRoot.addEventListener("click", (ev) => this._swallowClick(ev), true);
+    this.shadowRoot.addEventListener("contextmenu", (ev) => this._drag?.active && ev.preventDefault());
+  }
+
+  // Drag and drop: a key or dial onto another of its kind swaps them; onto a page tab moves it
+  // there. Mouse drags start after a few pixels, touch drags after holding the key.
+  _onPointerDown(ev) {
+    if (ev.button !== 0 || this._drag) return;
+    const el = ev.target.closest?.('[data-role="key"][data-drag]');
+    if (!el) return;
+    const raw = el.dataset.key;
+    const drag = {
+      pageId: this.pageId,
+      sel: raw.startsWith("d") ? raw : Number(raw),
+      id: ev.pointerId,
+      touch: ev.pointerType !== "mouse",
+      x: ev.clientX,
+      y: ev.clientY,
+      active: false,
+      source: el,
+    };
+    this._drag = drag;
+    const move = (e) => this._onPointerMove(e);
+    const up = (e) => this._onPointerUp(e);
+    // A touch drag blocks scrolling once it has started
+    const touchMove = (e) => drag.active && e.cancelable && e.preventDefault();
+    drag.cleanup = () => {
+      clearTimeout(drag.timer);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      window.removeEventListener("touchmove", touchMove);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    window.addEventListener("touchmove", touchMove, { passive: false });
+    if (drag.touch) drag.timer = setTimeout(() => this._startDrag(), TOUCH_HOLD_MS);
+  }
+
+  _onPointerMove(ev) {
+    const drag = this._drag;
+    if (!drag || ev.pointerId !== drag.id) return;
+    const moved = Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y);
+    if (!drag.active) {
+      // A touch that moves before the hold time is a scroll
+      if (drag.touch && moved > DRAG_THRESHOLD) this._endDrag();
+      else if (!drag.touch && moved > DRAG_THRESHOLD) this._startDrag();
+      if (!this._drag?.active) return;
+    }
+    ev.preventDefault();
+    drag.ghost.style.transform = `translate(${ev.clientX}px, ${ev.clientY}px)`;
+    const target = this._dropTarget(ev.clientX, ev.clientY);
+    if (drag.dropEl && drag.dropEl !== target?.el) drag.dropEl.classList.remove("drop");
+    drag.dropEl = target?.el || null;
+    target?.el.classList.add("drop");
+  }
+
+  _startDrag() {
+    const drag = this._drag;
+    if (!drag || drag.active) return;
+    drag.active = true;
+    const rect = drag.source.getBoundingClientRect();
+    const ghost = document.createElement("div");
+    ghost.className = "drag-ghost";
+    ghost.innerHTML = drag.source.innerHTML;
+    const size = Math.min(rect.width, 80);
+    ghost.style.cssText = `width:${size}px;height:${Math.min(rect.height, 80)}px;margin:${-size / 2}px 0 0 ${-size / 2}px;transform:translate(${drag.x}px, ${drag.y}px)`;
+    this.shadowRoot.appendChild(ghost);
+    drag.ghost = ghost;
+    drag.source.classList.add("lifted");
+    navigator.vibrate?.(15);
+  }
+
+  _onPointerUp(ev) {
+    const drag = this._drag;
+    if (!drag || ev.pointerId !== drag.id) return;
+    const target = drag.active && ev.type === "pointerup" ? this._dropTarget(ev.clientX, ev.clientY) : null;
+    // The click that follows the end of a drag must not select the key under the pointer
+    if (drag.active) this._swallowUntil = Date.now() + 400;
+    this._endDrag();
+    if (!target || drag.pageId !== this.pageId) return;
+    if (target.page) this._moveToPage(drag.sel, target.page);
+    else this._swapControls(drag.sel, target.sel);
+  }
+
+  _swallowClick(ev) {
+    if (this._swallowUntil && Date.now() < this._swallowUntil) {
+      this._swallowUntil = 0;
+      ev.stopPropagation();
+      ev.preventDefault();
+    }
+  }
+
+  _dropTarget(x, y) {
+    const drag = this._drag;
+    if (!drag) return null;
+    const el = this.shadowRoot.elementFromPoint(x, y)?.closest?.('[data-role="key"], [data-role="page"]');
+    if (!el) return null;
+    if (el.dataset.role === "page") {
+      return el.dataset.page !== drag.pageId ? { el, page: el.dataset.page } : null;
+    }
+    const raw = el.dataset.key;
+    const sel = raw.startsWith("d") ? raw : Number(raw);
+    if (sel === drag.sel || isDial(sel) !== isDial(drag.sel) || this._isBackKey(sel)) return null;
+    return { el, sel };
+  }
+
+  _endDrag() {
+    const drag = this._drag;
+    if (!drag) return;
+    this._drag = null;
+    drag.cleanup();
+    drag.ghost?.remove();
+    drag.dropEl?.classList.remove("drop");
+    drag.source.classList.remove("lifted");
+    // A preview that arrived during the drag was held back
+    if (this._deckPending) this._renderDeck();
+  }
+
+  _controls(page, dial) {
+    if (!dial) return page.keys;
+    if (!page.dials) page.dials = {};
+    return page.dials;
+  }
+
+  _swapControls(from, to) {
+    const dial = isDial(from);
+    const controls = this._controls(this.page, dial);
+    const [a, b] = dial ? [String(dialIndex(from)), String(dialIndex(to))] : [String(from), String(to)];
+    const moving = controls[a];
+    if (controls[b]) controls[a] = controls[b];
+    else delete controls[a];
+    controls[b] = moving;
+    // Keep the old preview images in place until the new preview arrives
+    const images = dial ? this.dialImages : this.images;
+    const [i, j] = dial ? [dialIndex(from), dialIndex(to)] : [from, to];
+    [images[i], images[j]] = [images[j], images[i]];
+    if (this.selected === from) this.selected = to;
+    else if (this.selected === to) this.selected = from;
+    this._changed();
+    this._renderDeck();
+    this._renderForm();
+  }
+
+  _moveToPage(sel, pageId) {
+    const target = this.draft.pages.find((p) => p.id === pageId);
+    const model = this.info?.model;
+    if (!target || !model) return;
+    const dial = isDial(sel);
+    const controls = this._controls(target, dial);
+    const count = dial ? model.dials : model.key_count;
+    // In folders the first key always goes back
+    let free = null;
+    for (let n = !dial && target.parent ? 1 : 0; n < count && free === null; n += 1) {
+      if (!controls[String(n)]) free = n;
+    }
+    if (free === null) {
+      const name = target.id === ROOT_PAGE ? this.t.root : target.name;
+      this.message = this.t.pageFull.replace("{page}", name);
+      this._renderStatus();
+      return;
+    }
+    const source = this._controls(this.page, dial);
+    const index = String(dial ? dialIndex(sel) : sel);
+    controls[String(free)] = source[index];
+    delete source[index];
+    if (dial) this.dialImages[dialIndex(sel)] = undefined;
+    else this.images[sel] = undefined;
+    if (this.selected === sel) this.selected = null;
+    this._changed();
+    this._renderDeck();
+    this._renderForm();
   }
 
   _renderAll() {
@@ -1571,6 +1751,9 @@ class StreamAssistantPanel extends HTMLElement {
   _renderDeck() {
     const deck = this.shadowRoot.getElementById("deck");
     if (!deck) return;
+    // Repainting would take the dragged key away; _endDrag paints afterwards
+    this._deckPending = Boolean(this._drag);
+    if (this._deckPending) return;
     const model = this.info?.model;
     if (!model) {
       deck.innerHTML = `<div class="empty">${esc(this.t.noDeck)}</div>`;
@@ -1583,7 +1766,7 @@ class StreamAssistantPanel extends HTMLElement {
       const key = this._key(i);
       const label = `${this.t.key} ${i + 1}${key?.title ? `: ${key.title}` : ""}`;
       cells.push(
-        `<button class="key ${this.selected === i ? "selected" : ""} ${!key && !this._isBackKey(i) ? "blank" : ""}" data-role="key" data-key="${i}" aria-label="${esc(label)}">${img}</button>`
+        `<button class="key ${this.selected === i ? "selected" : ""} ${!key && !this._isBackKey(i) ? "blank" : ""}" data-role="key" data-key="${i}" ${key && !this._isBackKey(i) ? "data-drag" : ""} aria-label="${esc(label)}">${img}</button>`
       );
     }
     if (model.dials) cells.push(this._dialsHtml(model));
@@ -1600,11 +1783,12 @@ class StreamAssistantPanel extends HTMLElement {
       const dial = this._key(sel);
       const label = `${t.dial} ${i + 1}${dial?.title ? `: ${dial.title}` : ""}`;
       const state = `${this.selected === sel ? "selected" : ""} ${dial ? "" : "blank"}`;
+      const drag = dial ? "data-drag" : "";
       const img = this.dialImages[i] ? `<img alt="" src="data:image/jpeg;base64,${this.dialImages[i]}">` : "";
       if (model.touch_width) {
-        segments.push(`<button class="segment ${state}" data-role="key" data-key="${sel}" aria-label="${esc(`${t.touchStrip} · ${label}`)}">${img}</button>`);
+        segments.push(`<button class="segment ${state}" data-role="key" data-key="${sel}" ${drag} aria-label="${esc(`${t.touchStrip} · ${label}`)}">${img}</button>`);
       }
-      knobs.push(`<button class="knob ${state}" data-role="key" data-key="${sel}" aria-label="${esc(label)}"><ha-icon icon="mdi:knob"></ha-icon></button>`);
+      knobs.push(`<button class="knob ${state}" data-role="key" data-key="${sel}" ${drag} aria-label="${esc(label)}"><ha-icon icon="mdi:knob"></ha-icon></button>`);
     }
     const ratio = model.touch_width ? `${model.touch_width / model.dials} / ${model.touch_height}` : "1";
     return `${segments.length ? `<div class="strip" style="--dials:${model.dials};--segment:${ratio}">${segments.join("")}</div>` : ""}
@@ -2258,6 +2442,12 @@ const STYLE = `
   .knob.blank { border: 2px dashed #4a4d52; }
   .segment.selected::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 3px var(--primary-color); }
   .knob.selected { outline: 3px solid var(--primary-color); }
+  [data-drag] { cursor: grab; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+  [data-drag] img { pointer-events: none; -webkit-user-drag: none; }
+  .lifted { opacity: 0.35; }
+  .drag-ghost { position: fixed; left: 0; top: 0; z-index: 10; pointer-events: none; border-radius: 12px; overflow: hidden; background: #000; opacity: 0.9; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; color: #bbb; }
+  .drag-ghost img { width: 100%; height: 100%; display: block; }
+  .key.drop, .knob.drop, .segment.drop, .tab.drop { outline: 3px dashed var(--accent-color, #ff9800); outline-offset: 3px; }
   .hint { margin: 0; font-size: 13px; color: var(--secondary-text-color); text-align: center; }
   .form-head { display: flex; align-items: baseline; gap: 12px; }
   .form-head h2 { white-space: nowrap; }
