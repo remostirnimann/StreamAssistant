@@ -5,6 +5,17 @@ All notable changes to Stream Assistant. Format based on
 Home Assistant integration (`manifest.json`); since 0.8.0b1 the bridge is released with
 the same version. Versions before 0.8.0b1 were not released.
 
+## [Unreleased]
+
+### Added
+
+- Entities to control a deck from automations: switches for *Night brightness* and *Fade
+  out when idle*, a *Wake* button, and a *Page* select that shows and changes the page on
+  the deck.
+- Action `stream_assistant.show_page`: shows a page by name, optionally going back to the
+  page shown before after some seconds without a press (e.g. a door page when the
+  doorbell rings).
+
 ## [0.10.0] - 2026-11-29
 
 ### Added
