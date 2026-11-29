@@ -6,6 +6,8 @@ Home Assistant integration that drives **Elgato Stream Decks** directly, with al
 configuration in Home Assistant: no Stream Deck app, no Companion, no plugins. Design every
 key, dial and page in a key editor in the sidebar; keys follow their entities live.
 
+<a href="https://www.buymeacoffee.com/remosti" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="60" width="217"></a>
+
 ![Keys as Stream Assistant draws them](docs/images/keys-gallery.png)
 
 <!-- TODO image: docs/images/photo-dock-mk2.jpg – photo: Network Dock with a Stream Deck MK.2 showing a layout (list: docs/images/README.md) -->
@@ -30,6 +32,8 @@ A deck can be connected in three ways:
 - [Devices and status](docs/devices.md): every model and how far it is tested
 - [Virtual and simulated panels](docs/virtual-panels.md)
 - [Key editor](docs/editor.md): pages, keys, dials, templates, behaviour
+- [Importing Elgato profiles](docs/elgato-import.md): from the Elgato Stream Deck app to
+  templates
 - [Automations](docs/automations.md): events, actions, NFC tags
 - [Troubleshooting](docs/troubleshooting.md)
 
@@ -53,8 +57,11 @@ A deck can be connected in three ways:
 
 ## Quick start
 
-1. Install with HACS as a custom repository (`https://github.com/remostirnimann/StreamAssistant`,
-   type *Integration*) and restart Home Assistant ([details](docs/installation.md)).
+1. Install **Stream Assistant** with HACS (it is in the default list) and restart Home
+   Assistant ([details](docs/installation.md)).
+
+   [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=remostirnimann&repository=StreamAssistant&category=integration)
+
 2. *Settings → Devices & services → Add integration → Stream Assistant*, choose how the deck
    is connected ([details](docs/setup.md)).
 3. Open **Stream Assistant** in the sidebar and design the keys.

@@ -30,6 +30,11 @@ the deck shows is marked with a dot.
 
 Click a key in the preview to edit it.
 
+Drag a key onto another key to swap the two, or onto an empty place to move it there.
+Drag it onto a page tab to move it to the first free place of that page (in a folder,
+after the back key). Dials move the same way among the dials. On a touch screen, hold
+the key briefly before dragging it. Nothing is stored until you save.
+
 **State**
 
 - **Entity:** the key follows it: the colour shows on/off, the second line its state, and
@@ -130,6 +135,9 @@ A template is a layout that is not tied to one deck:
 - **Save as template** turns a deck's own layout into a template and links the deck to it.
 - **Detach** gives a linked deck its own copy, which no longer follows the template.
 - **Delete template:** linked decks keep a copy of the layout.
+- **Import from the Elgato app:** the import button next to **+ Template** turns profiles of
+  the Elgato Stream Deck app into templates. See
+  [Importing profiles from the Elgato Stream Deck app](elgato-import.md).
 
 ![Creating a template](images/editor-template-dialog.png)
 
