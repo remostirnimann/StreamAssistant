@@ -26,7 +26,8 @@ KEY:
       "image": null,                    # path on the HA host
       "short": ACTION,
       "long": ACTION,
-      "rules": [RULE, ...]               # conditional style, the first that matches applies
+      "rules": [RULE, ...],              # conditional style, the first that matches applies
+      "confirm": false                   # press again within 3 s before an action runs
     }
 
 RULE (changes how a key looks while a condition holds):
@@ -148,6 +149,8 @@ KEY_SCHEMA = vol.Schema(
         vol.Optional("short", default=lambda: {"type": ACTION_NONE}): ACTION_SCHEMA,
         vol.Optional("long", default=lambda: {"type": ACTION_NONE}): ACTION_SCHEMA,
         vol.Optional("rules", default=list): vol.All([RULE_SCHEMA], vol.Length(max=MAX_RULES)),
+        # Press again within CONFIRM_SECONDS before the action runs (garage door, alarm, locks)
+        vol.Optional("confirm", default=False): bool,
     }
 )
 

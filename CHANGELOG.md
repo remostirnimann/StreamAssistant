@@ -9,6 +9,9 @@ the same version. Versions before 0.8.0b1 were not released.
 
 ### Added
 
+- Confirmation for sensitive actions: with *Ask for confirmation* a key or dial only arms
+  on the first press, shows *Sure? Press again*, and runs its action on a second press
+  within 3 seconds (garage door, alarm, locks).
 - Entities to control a deck from automations: switches for *Night brightness* and *Fade
   out when idle*, a *Wake* button, and a *Page* select that shows and changes the page on
   the deck.

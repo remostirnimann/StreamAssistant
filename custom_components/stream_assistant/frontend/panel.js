@@ -72,6 +72,8 @@ const T = {
     sectionLook: "Darstellung",
     titleField: "Titel",
     titleHint: "Leer = Name der Entity",
+    confirm: "Bestätigung verlangen",
+    confirmHint: "Die Aktion läuft erst, wenn die Taste innerhalb von 3 s nochmals gedrückt wird. So lange zeigt sie «Sicher?». Für Garagentor, Alarmanlage, Schlösser.",
     templateHint: "Titel und eigener Text können Templates wie in Home Assistant enthalten, z. B. {{ states('sensor.aussen') }} °C. entity_id ist die Entität der Taste.",
     icon: "Icon",
     iconHint: "z. B. mdi:lightbulb, leer = passend zur Entity",
@@ -321,6 +323,8 @@ const T = {
     sectionLook: "Appearance",
     titleField: "Title",
     titleHint: "Empty = entity name",
+    confirm: "Ask for confirmation",
+    confirmHint: "The action only runs when the key is pressed again within 3 s; until then it shows “Sure?”. For garage doors, alarms, locks.",
     templateHint: "Title and custom text can contain templates as in Home Assistant, e.g. {{ states('sensor.outside') }} °C. entity_id is the key's entity.",
     icon: "Icon",
     iconHint: "e.g. mdi:lightbulb, empty = matching the entity",
@@ -816,6 +820,7 @@ class StreamAssistantPanel extends HTMLElement {
       if (!out[field]) out[field] = null;
     }
     if (out.font_size === "" || out.font_size === undefined) out.font_size = null;
+    out.confirm = Boolean(out.confirm);
     out.rules = (out.rules || []).map((rule) => ({
       ...rule,
       entity_id: rule.entity_id || null,
@@ -2015,6 +2020,8 @@ class StreamAssistantPanel extends HTMLElement {
         ${dial ? this._rotateFields(key) : ""}
         ${this._actionFields("short", key.short)}
         ${this._actionFields("long", key.long)}
+        <label class="check"><input type="checkbox" data-role="confirm" ${key.confirm ? "checked" : ""}>${t.confirm}</label>
+        <p class="help">${esc(t.confirmHint)}</p>
       </div>
       <div class="form-foot">
         <button class="btn danger" data-role="clear-key">${dial ? t.clearDial : t.clearKey}</button>
@@ -2510,6 +2517,9 @@ class StreamAssistantPanel extends HTMLElement {
       rule[el.dataset.rkey] = el.checked ? null : el.dataset.rkey === "color" ? "#c62828" : "#ffffff";
       this._changed();
       this._renderForm();
+    } else if (el.dataset.role === "confirm") {
+      this._ensureKey(this.selected).confirm = el.checked;
+      this._changed();
     } else if (el.dataset.role === "auto-text") {
       const key = this._ensureKey(this.selected);
       key.text_color = el.checked ? null : "#ffffff";
