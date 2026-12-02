@@ -8,6 +8,7 @@ from homeassistant.core import HomeAssistant
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.stream_assistant import releases
 from custom_components.stream_assistant.protocol import bridge as bridge_protocol, dock as dock_protocol
 
 from .common import DOCK_PORT, FakeDock, SetupEntry
@@ -31,6 +32,19 @@ def fast_reconnect(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(bridge_protocol, "BACKOFF_MIN", 0.05)
     monkeypatch.setattr(bridge_protocol, "BACKOFF_MAX", 0.1)
     monkeypatch.setattr(bridge_protocol, "REPLACED_BACKOFF", 0.2)
+
+
+@pytest.fixture(autouse=True)
+def release_published(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Every bridge release exists (no request to GitHub); the versions looked up are listed."""
+    looked_up: list[str] = []
+
+    async def fetch(self: releases.ReleaseCheck, version: str) -> bool:
+        looked_up.append(version)
+        return True
+
+    monkeypatch.setattr(releases.ReleaseCheck, "_async_fetch", fetch)
+    return looked_up
 
 
 @pytest.fixture

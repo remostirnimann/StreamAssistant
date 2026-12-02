@@ -9,6 +9,9 @@ the same version. Versions before 0.8.0b1 were not released.
 
 ### Fixed
 
+- The bridge update was offered for versions without a release, for example with a test
+  build of the integration, and then failed. It is now offered only once the release is
+  published on GitHub.
 - Conditional style: rules with *is* `unavailable` or `unknown` never matched, and an offline
   key ignored its rules. Such rules now match, so an offline key can show its own icon or
   colours; other conditions still never match an entity that is not there.
