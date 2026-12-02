@@ -10,7 +10,7 @@ capture it with a headless browser:
         --screenshot=editor-keys.png "http://localhost:8765/index.html?deck=mk2&select=0"
 
 URL parameters: deck=mk2|plus|neo|studio|panel, select=<key>|d<dial>, view=info,
-dialog=template|entity|icon|import (step=choose|done), page=<page id>, lang=en|de.
+dialog=template|entity|icon|files|import (step=choose|done), page=<page id>, lang=en|de.
 """
 
 import base64

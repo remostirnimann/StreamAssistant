@@ -11,6 +11,11 @@ At the top you choose a **device** (a deck or virtual panel) or a **template**. 
 
 ![The key editor with a Stream Deck MK.2](images/editor-keys.png)
 
+**Rename** (next to the template buttons) gives the deck a name of its own, for example to
+tell several decks of the same model apart. It is the deck's name in Home Assistant: renaming
+the device on its device page does the same, and the editor follows. An empty name gives the
+deck its original name back.
+
 The preview shows the keys exactly as the deck draws them, with the live states of their
 entities. Changes are not applied until you choose **Save**; **Discard** loads the stored
 version again. If someone else saved the same layout meanwhile, the editor says so instead
@@ -48,6 +53,13 @@ the key briefly before dragging it. Nothing is stored until you save.
   picked with a search; *Automatic* chooses one matching the entity and its state.
 - **Second line:** the entity's state (with brightness, position, temperature or value and
   unit where it has one), your own text, or nothing.
+- **Templates:** the title and your own text can be
+  [templates](https://www.home-assistant.io/docs/configuration/templating/) as in Home
+  Assistant, for example `{{ states('sensor.outside') }} °C` or
+  `{{ states.binary_sensor | selectattr('state', 'eq', 'on') | list | count }} open`.
+  `entity_id` is the key's own entity, so `{{ state_attr(entity_id, 'temperature') }}°`
+  works on any key. The key is drawn again when an entity the template reads changes;
+  templates with `now()` once a minute. A template that fails shows *Template error*.
 - **Colours:** background when on, when off, and the text colour (automatic: black or white,
   whatever is readable).
 
@@ -55,6 +67,21 @@ Entities are chosen from a list with search and filters by area, device and type
 from a searchable list with suggestions that fit the entity:
 
 ![Choosing an entity](images/editor-entity-picker.png)
+
+**Conditional style** changes how the key looks while a condition holds, for example red
+while a window is open or a warning icon from 25 °C. Each rule checks an entity (empty: the
+key's own) or one of its attributes:
+
+- **is / is not** a value: text without regard to case, or numbers (`25` and `25.0` are the
+  same);
+- **above / below** a number; a decimal comma works too.
+
+While it holds, the rule sets the background, the text colour and/or the icon (*unchanged*
+keeps the key's own) and can make the key blink. Up to eight rules per key; the first that
+matches applies, so put the most important one first. A rule whose entity is unavailable
+never matches. Dials use rules for their touch strip segment the same way.
+
+![Two rules: red and blinking while the window is open, blue below 18 °C](images/editor-rules.png)
 
 **Actions** for a **short press** and a **long press** (held 0.5 s):
 
@@ -68,6 +95,14 @@ from a searchable list with suggestions that fit the entity:
 
 When a key has no long-press action, its short press runs **as the key goes down**, which
 feels instant. With a long-press action, the short press runs on release before 0.5 s.
+
+**Ask for confirmation** protects keys that should not run by accident, such as a garage
+door, an alarm or a lock. The first press only arms the key: it turns yellow and shows
+*Sure? Press again*. A second press within 3 seconds runs the action (the long-press
+action, if the key was armed with a long press). Otherwise the key goes back to normal and
+nothing happens. Keys that only open a page or go back never ask. On dials it applies to
+pushing and tapping the touch strip, not to turning. The key's events fire for both
+presses as usual.
 
 **Run** next to an action does it now, exactly like a press on the deck (events and action),
 also with unsaved changes. **Clear key** empties the key.
@@ -140,6 +175,24 @@ A template is a layout that is not tied to one deck:
   [Importing profiles from the Elgato Stream Deck app](elgato-import.md).
 
 ![Creating a template](images/editor-template-dialog.png)
+
+## Layout files
+
+The **layout files** button next to **+ Template** saves layouts as a file and reads them
+back: for a backup, to share a layout, or to move it to another Home Assistant.
+
+- **Export this layout:** the deck or template you are editing. A deck linked to a template
+  exports the template.
+- **Export everything (backup):** all templates and all decks with a layout of their own.
+- **Import:** every layout in the file becomes a new **template** for its model. Nothing
+  that exists is changed; assign the template to a deck afterwards (*Assign template …*).
+
+Key images are inside the file and are written below
+`/config/www/stream_assistant/import/` on import. Images outside the folders Home Assistant
+may read are not included; the import report lists keys whose image is missing, and
+entities this Home Assistant does not have.
+
+![Exporting and importing layout files](images/editor-layout-files.png)
 
 ## Info and behaviour
 

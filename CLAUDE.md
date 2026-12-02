@@ -116,6 +116,8 @@ It never talks to hardware directly, only through a `DeckTransport` (`transport.
 
 **Elgato import:** `elgato_import.py` reads profiles of the Elgato Stream Deck app (ZIP, V1–V3, in memory) and converts them into layouts plus a report. `profile_import.py` holds the upload view (`/api/stream_assistant/import/elgato`, admins, parsed profiles kept 15 min under a token) and `stream_assistant/import/create`, which writes images below `/config/www/stream_assistant/import/` and creates templates. Test profiles are built in `tests/elgato_profiles.py`.
 
+**Layout files:** `layout_io.py` exports layouts and templates as JSON with the key images inlined (`stream_assistant/export`) and imports such a file over HTTP (`/api/stream_assistant/import/layout`, admins), creating one template per layout.
+
 **Frontend:**
 - `frontend/panel.js`: the editor (sidebar panel, admins only).
 - `frontend/card.js`: `custom:stream-assistant-card`, registered via `add_extra_js_url`.
@@ -128,7 +130,7 @@ Use `via_device_id` instead of the `via_device`/`async_get_device` APIs deprecat
 The code is split into three projects:
 - `StreamAssistant.Bridge.Core`: everything that matters. `Hosting/BridgeHost` builds the ASP.NET app, and `Prepare()` takes the settings lock, attaches devices and logs the pairing code.
 - `StreamAssistant.Bridge`: thin console program, also intended for the HA add-on.
-- `StreamAssistant.Bridge.Desktop`: Avalonia 12 window, code-only (no XAML). It hosts `BridgeHost` in-process and shows `VirtualDecks`.
+- `StreamAssistant.Bridge.Desktop`: Avalonia 12 window, code-only (no XAML). It hosts `BridgeHost` in-process and shows `VirtualDecks`; `Tray` is its notification-area icon (closing the window hides it on Windows and macOS).
 
 A self-contained exe cannot reference another exe, so shared code goes into Core.
 

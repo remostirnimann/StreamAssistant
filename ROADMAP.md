@@ -1,6 +1,6 @@
 # Roadmap
 
-## Order (decided 2026-10-23, updated 2026-10-29)
+## Order (decided 2026-10-23, updated 2026-11-21)
 
 1. ~~Transport + capabilities layer in the integration~~ — 0.5.1
    (`scripts/fake_dock.py` + `scripts/selftest_transport.py` test it without hardware)
@@ -28,7 +28,7 @@
    - **open: try the MSI on a clean Windows and `install.sh` on macOS**
    - **open: Home Assistant add-on** with the console bridge (linux-musl, USB passthrough),
      pairing skipped for the Supervisor network as the protocol allows
-   - open: tray icon for the desktop app
+   - ~~tray icon for the desktop app~~ (close to the tray, `--minimized`)
 5. **Docs and HACS** — in the HACS default list
    - ~~user documentation~~ in `docs/` — 0.9.0b1
    - ~~GitHub releases~~ with version tags, built by `release.yml`; pre-releases since
@@ -36,7 +36,40 @@
    - ~~icon~~ in `brand/` of the integration (HA 2026.3 and later; no brands PR needed)
    - **open: missing screenshots and photos** (see `docs/images/README.md`)
    - ~~the HACS default list~~ (hacs/default#12924), merged 2026-11-26
-   - open: first stable 1.0.0 after the hardware test
+   - open: first stable 1.0.0, see below
+6. **Features for 1.0.0** (decided 2026-11-21), in this order:
+   1. ~~**Diagnostics download**~~ (Home Assistant *Diagnostics*): entry, decks,
+      capabilities, connection state, layouts and linked templates in one file, tokens,
+      addresses and serials redacted — 1.0.0b1
+   2. ~~**Behaviour and pages as entities, page service**~~: a switch for *fade out when idle*,
+      a *wake* button, a select for the page shown, and a service
+      `stream_assistant.show_page` (deck, page, optional return after seconds). Automations
+      can then show a page when the doorbell rings or a film starts.
+   3. ~~**Conditional style**~~: colour, icon, blinking or a second icon by state or threshold
+      (e.g. red when a window is open, from 25 °C), set in the editor without YAML.
+   4. ~~**Templates for title and text**~~: Jinja like in Home Assistant
+      (`{{ states('sensor.outside') }} °C`, "3 windows open"), rendered only when the
+      entities in them change.
+   5. ~~**Confirmation for sensitive actions**~~: "press again within 3 s" (garage door, alarm,
+      locks), shown on the key itself; fits the terms of use.
+   6. ~~**Export and import of layouts and templates**~~ as a file: backup, sharing, moving to
+      another installation (alongside the Elgato import).
+   - All six are in 1.0.0b1, together with renaming decks and the tray icon of the desktop
+     bridge.
+   - Done on the way: ~~Elgato profile import~~ and ~~drag and drop in the editor~~ — 0.10.0
+   - Also needed for 1.0.0: the USB hardware test (step 3), the MSI and macOS tests and the
+     screenshots (steps 4 and 5).
+
+## After 1.0.0
+
+- **Pictures on keys**: camera snapshots (refreshed, e.g. the doorbell), the media
+  player's album art, person and `image` entities.
+- **More press types**: double press, sequences of actions in one key (also needed for
+  Elgato multi actions with several Home Assistant steps).
+- **Pages by state or time**, without an automation: a page shown while a condition holds
+  (night, film playing), returning afterwards.
+- **Page gallery**: ready-made pages ("Media", "Lights of a room", "Climate") filled with
+  the entities of an area the user picks.
 
 ## Then
 
@@ -64,7 +97,6 @@
 
 ## Later
 
-- Expose the behaviour to HA as well (e.g. a switch "fade out when idle", a "wake" button)
 - Library split: move `protocol/` into its own PyPI package (needed for HA core)
 - Bridge: TLS (`wss://`), log view in the desktop app
 - Optional legal check of the terms of use

@@ -54,6 +54,7 @@ def async_register(hass: HomeAssistant) -> None:
         ws_icons,
         ws_template_create,
         ws_template_rename,
+        ws_rename_deck,
         ws_template_delete,
         ws_link,
         ws_detach,
@@ -124,6 +125,7 @@ def _entry_summary(device: StreamAssistantDevice) -> dict[str, Any]:
     return {
         "entry_id": device.key,
         "title": device.title,
+        "default_title": device.default_title,
         "kind": device.kind,
         "virtual": device.virtual,
         "model": _model_info(device.model),
@@ -373,6 +375,24 @@ async def ws_template_create(
     if device is not None:
         await device.async_link_template(template["id"])
     connection.send_result(msg["id"], _template_summary(hass, template))
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "stream_assistant/rename",
+        vol.Required("entry_id"): str,
+        vol.Required("name"): vol.All(str, vol.Length(max=60)),
+    }
+)
+@websocket_api.async_response
+async def ws_rename_deck(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Name a deck (the device's name in Home Assistant); an empty name restores the default."""
+    device = _device(hass, msg["entry_id"])
+    if device is None or not await device.async_rename(msg["name"]):
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Deck not found")
+        return
+    connection.send_result(msg["id"], {"title": device.title, "default_title": device.default_title})
 
 
 @websocket_api.require_admin

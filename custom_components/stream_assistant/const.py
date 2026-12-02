@@ -5,10 +5,18 @@ from __future__ import annotations
 from homeassistant.const import Platform
 
 DOMAIN = "stream_assistant"
-VERSION = "0.10.1"
+VERSION = "1.0.0b1"
 PANEL_URL = "stream-assistant"
 
-PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.EVENT, Platform.NUMBER, Platform.UPDATE]
+PLATFORMS: list[Platform] = [
+    Platform.BINARY_SENSOR,
+    Platform.BUTTON,
+    Platform.EVENT,
+    Platform.NUMBER,
+    Platform.SELECT,
+    Platform.SWITCH,
+    Platform.UPDATE,
+]
 
 CONF_DOCK_SERIAL = "dock_serial"
 CONF_DECK_SERIAL = "deck_serial"
@@ -37,6 +45,8 @@ CONF_COLS = "cols"
 CONF_ROWS = "rows"
 
 LONG_PRESS_SECONDS = 0.5
+# How long a key with confirmation waits for the second press
+CONFIRM_SECONDS = 3
 
 EVENT_PRESSED = "pressed"
 EVENT_RELEASED = "released"
@@ -57,6 +67,7 @@ DIAL_BASE_SECONDS = 2.0
 
 SERVICE_SET_KEY = "set_key"
 SERVICE_CLEAR_KEY = "clear_key"
+SERVICE_SHOW_PAGE = "show_page"
 
 ATTR_TEXT = "text"
 ATTR_BACKGROUND_COLOR = "background_color"

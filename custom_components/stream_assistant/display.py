@@ -3,17 +3,36 @@
 from __future__ import annotations
 
 import dataclasses
+import logging
 from typing import Any
 
 from homeassistant.const import ATTR_FRIENDLY_NAME, ATTR_UNIT_OF_MEASUREMENT, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State
+from homeassistant.exceptions import TemplateError
+from homeassistant.helpers.template import Template, is_template_string
 
-from .layout import BACK_KEY, SECOND_LINE_NONE, SECOND_LINE_STATE, SECOND_LINE_TEXT
+from .const import DOMAIN
+from .layout import (
+    BACK_KEY,
+    OPERATOR_ABOVE,
+    OPERATOR_BELOW,
+    OPERATOR_IS,
+    OPERATOR_IS_NOT,
+    SECOND_LINE_NONE,
+    SECOND_LINE_STATE,
+    SECOND_LINE_TEXT,
+)
 from .render import KeyVisual
+
+_LOGGER = logging.getLogger(__name__)
+
+TEMPLATE_CACHE = f"{DOMAIN}_jinja_cache"
+TEMPLATE_CACHE_SIZE = 256
 
 OFFLINE_BG = "#3a3a3a"
 OFFLINE_FG = "#9aa3ad"
 NAV_BG = "#3a3a3a"
+CONFIRM_BG = "#f9a825"
 EMPTY_BG = "#000000"
 
 ON_STATES = {
@@ -155,12 +174,19 @@ STATE_LABELS = {
     },
 }
 UI_LABELS = {
-    "de": {"back": "Zurück"},
-    "en": {"back": "Back"},
+    "de": {
+        "back": "Zurück",
+        "template_error": "Template-Fehler",
+        "confirm": "Sicher?",
+        "confirm_hint": "Nochmals drücken",
+    },
+    "en": {"back": "Back", "template_error": "Template error", "confirm": "Sure?", "confirm_hint": "Press again"},
 }
 
 
 BLANK = KeyVisual(background=EMPTY_BG)
+# Share of the background colour left in the dark half of a blinking key
+BLINK_DIM = 0.25
 
 
 def _lang(hass: HomeAssistant) -> str:
@@ -256,6 +282,112 @@ def entity_level(state: State | None) -> float | None:
     return None
 
 
+def control_entities(control: dict[str, Any] | None) -> set[str]:
+    """Entities whose changes change how a key or dial looks: its own and those of its rules."""
+    if not control:
+        return set()
+    own = control.get("entity_id")
+    found = {own} if own else set()
+    for rule in control.get("rules") or []:
+        if entity := rule.get("entity_id") or own:
+            found.add(entity)
+    return found
+
+
+def control_templates(control: dict[str, Any] | None) -> list[str]:
+    """Title and own second line of a key or dial that are Jinja templates."""
+    if not control:
+        return []
+    texts = [control.get("title")]
+    if control.get("second_line", SECOND_LINE_STATE) == SECOND_LINE_TEXT:
+        texts.append(control.get("second_text"))
+    return [text for text in texts if text and is_template_string(text)]
+
+
+def template_variables(control: dict[str, Any]) -> dict[str, Any]:
+    """Variables a key's templates can use: `entity_id` is the key's own entity."""
+    return {"entity_id": control.get("entity_id")}
+
+
+def get_template(hass: HomeAssistant, text: str) -> Template:
+    """A compiled template, shared by every key that uses the same text."""
+    cache: dict[str, Template] = hass.data.setdefault(TEMPLATE_CACHE, {})
+    if (template := cache.get(text)) is None:
+        if len(cache) >= TEMPLATE_CACHE_SIZE:
+            cache.clear()
+        template = cache[text] = Template(text, hass)
+    return template
+
+
+def render_text(hass: HomeAssistant, text: str | None, control: dict[str, Any]) -> str:
+    """A title or text as shown: templates rendered, plain text as it is."""
+    if not text or not is_template_string(text):
+        return text or ""
+    try:
+        result = get_template(hass, text).async_render(template_variables(control), parse_result=False)
+    except TemplateError as err:
+        _LOGGER.debug("Template %r failed: %s", text, err)
+        return UI_LABELS[_lang(hass)]["template_error"]
+    return " ".join(str(result).split())
+
+
+def _number(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        return float(str(value).replace(",", "."))
+    except ValueError:
+        return None
+
+
+def rule_matches(hass: HomeAssistant, rule: dict[str, Any], own_entity: str | None) -> bool:
+    """Whether a rule's condition holds now; an unavailable or missing entity never matches."""
+    entity_id = rule.get("entity_id") or own_entity
+    state = hass.states.get(entity_id) if entity_id else None
+    if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+        return False
+    if attribute := rule.get("attribute"):
+        if attribute not in state.attributes:
+            return False
+        current = state.attributes[attribute]
+    else:
+        current = state.state
+    wanted = str(rule.get("value", ""))
+    operator = rule.get("operator", OPERATOR_IS)
+    if operator in (OPERATOR_ABOVE, OPERATOR_BELOW):
+        have, limit = _number(current), _number(wanted)
+        if have is None or limit is None:
+            return False
+        return have > limit if operator == OPERATOR_ABOVE else have < limit
+    have_number, wanted_number = _number(current), _number(wanted)
+    if have_number is not None and wanted_number is not None:
+        equal = have_number == wanted_number
+    else:
+        equal = str(current).strip().casefold() == wanted.strip().casefold()
+    return not equal if operator == OPERATOR_IS_NOT else equal
+
+
+def apply_rules(hass: HomeAssistant, control: dict[str, Any], visual: KeyVisual) -> KeyVisual:
+    """The visual changed by the first rule that matches (unchanged without one)."""
+    for rule in control.get("rules") or []:
+        if rule_matches(hass, rule, control.get("entity_id")):
+            return dataclasses.replace(
+                visual,
+                background=rule.get("color") or visual.background,
+                foreground=rule.get("text_color") or visual.foreground,
+                icon=_icon_name(rule.get("icon")) or visual.icon,
+                blink=bool(rule.get("blink")),
+            )
+    return visual
+
+
+def blink_dimmed(visual: KeyVisual) -> KeyVisual:
+    """The dark half of a blinking key: the same key with its background faded towards black."""
+    colour = visual.background.lstrip("#")
+    dimmed = "#" + "".join(f"{int(int(colour[i : i + 2], 16) * BLINK_DIM):02x}" for i in (0, 2, 4))
+    return dataclasses.replace(visual, background=dimmed, blink=False)
+
+
 def page_dial_visual(hass: HomeAssistant, page: dict[str, Any], index: int) -> KeyVisual:
     """What a dial's part of the touch strip shows right now."""
     dial = page.get("dials", {}).get(str(index))
@@ -278,6 +410,14 @@ def page_key_visual(hass: HomeAssistant, page: dict[str, Any], index: int) -> Ke
     return back_visual(hass) if is_back else key_visual(hass, key)
 
 
+def confirm_visual(hass: HomeAssistant) -> KeyVisual:
+    """A key waiting for the second press of a confirmation."""
+    labels = UI_LABELS[_lang(hass)]
+    return KeyVisual(
+        title=labels["confirm"], subtitle=labels["confirm_hint"], icon="gesture-tap", background=CONFIRM_BG
+    )
+
+
 def back_visual(hass: HomeAssistant) -> KeyVisual:
     """The reserved first key of a folder."""
     return KeyVisual(title=UI_LABELS[_lang(hass)]["back"], icon="arrow-left", background=NAV_BG)
@@ -289,7 +429,7 @@ def key_visual(hass: HomeAssistant, key: dict[str, Any] | None) -> KeyVisual:
         return BLANK
 
     state = hass.states.get(key["entity_id"]) if key.get("entity_id") else None
-    title = key.get("title") or ""
+    title = render_text(hass, key.get("title"), key)
     icon_on = _icon_name(key.get("icon"))
     icon_off = _icon_name(key.get("icon_off")) or icon_on
     icon = icon_on
@@ -317,7 +457,7 @@ def key_visual(hass: HomeAssistant, key: dict[str, Any] | None) -> KeyVisual:
 
     second = key.get("second_line", SECOND_LINE_STATE)
     if second == SECOND_LINE_TEXT:
-        subtitle = key.get("second_text") or ""
+        subtitle = render_text(hass, key.get("second_text"), key)
     elif second == SECOND_LINE_STATE and state is not None:
         subtitle = format_state(hass, state)
     else:
@@ -325,7 +465,7 @@ def key_visual(hass: HomeAssistant, key: dict[str, Any] | None) -> KeyVisual:
     if second == SECOND_LINE_NONE:
         subtitle = ""
 
-    return KeyVisual(
+    visual = KeyVisual(
         title=title,
         subtitle=subtitle,
         icon=icon,
@@ -334,3 +474,4 @@ def key_visual(hass: HomeAssistant, key: dict[str, Any] | None) -> KeyVisual:
         font_size=key.get("font_size"),
         image=key.get("image"),
     )
+    return apply_rules(hass, key, visual)
