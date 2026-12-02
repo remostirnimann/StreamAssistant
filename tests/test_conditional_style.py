@@ -47,11 +47,24 @@ async def test_rule_conditions(hass: HomeAssistant) -> None:
     assert rule_matches(
         hass, _rule(entity_id="climate.room", attribute="current_temperature", operator="below", value=20), None
     )
-    # Missing attribute, text against a number, no entity, unavailable: never
+    # Missing attribute, text against a number, no entity: never
     assert not rule_matches(hass, _rule(entity_id="climate.room", attribute="humidity", value="1"), None)
     assert not rule_matches(hass, _rule(entity_id="climate.room", operator="above", value="1"), None)
     assert not rule_matches(hass, _rule(operator="is", value="on"), None)
+    # Unavailable, unknown or missing: only rules that ask for exactly that
     assert not rule_matches(hass, _rule(entity_id="sensor.gone", operator="is_not", value="on"), None)
+    assert not rule_matches(hass, _rule(entity_id="sensor.gone", operator="below", value="99"), None)
+    assert not rule_matches(hass, _rule(entity_id="sensor.gone", attribute="x", value="unavailable"), None)
+    assert rule_matches(hass, _rule(entity_id="sensor.gone", value="Unavailable"), None)
+    assert not rule_matches(hass, _rule(entity_id="sensor.gone", value="unknown"), None)
+    assert not rule_matches(hass, _rule(entity_id="sensor.gone", operator="is_not", value="unavailable"), None)
+    assert rule_matches(hass, _rule(entity_id="sensor.gone", operator="is_not", value="unknown"), None)
+    assert rule_matches(hass, _rule(entity_id="sensor.missing", value="unavailable"), None)
+    hass.states.async_set("sensor.new", "unknown")
+    assert rule_matches(hass, _rule(entity_id="sensor.new", value="unknown"), None)
+    # An entity that is there is not "unavailable"
+    assert rule_matches(hass, _rule(entity_id="climate.room", operator="is_not", value="unavailable"), None)
+    assert not rule_matches(hass, _rule(entity_id="climate.room", value="unavailable"), None)
     assert rule_matches(hass, _rule(entity_id="binary_sensor.window", value="on"), "sensor.temp")
 
 
@@ -84,6 +97,27 @@ async def test_first_matching_rule_changes_the_look(hass: HomeAssistant) -> None
     assert control_entities(None) == set()
     # A key without an entity can still follow another one
     assert control_entities(_key(rules=[{"value": "on"}])) == set()
+
+
+async def test_rules_for_an_offline_key(hass: HomeAssistant) -> None:
+    """A key whose own entity is gone keeps its offline look, but rules can change it."""
+    hass.states.async_set("switch.kvm", "unavailable")
+    key = _key(
+        entity_id="switch.kvm",
+        title="KVM",
+        rules=[{"value": "unavailable", "icon": "mdi:lan-disconnect", "text_color": "#9e9e9e"}],
+    )
+    visual = key_visual(hass, key)
+    assert (visual.icon, visual.foreground, visual.background) == ("lan-disconnect", "#9e9e9e", "#3a3a3a")
+    assert visual.subtitle and visual.title == "KVM"
+
+    # Back online: the rule no longer applies
+    hass.states.async_set("switch.kvm", "on")
+    assert key_visual(hass, key).icon != "lan-disconnect"
+    # Without rules the offline look stays as it was
+    hass.states.async_set("switch.kvm", "unavailable")
+    plain = key_visual(hass, _key(entity_id="switch.kvm", title="KVM"))
+    assert (plain.icon, plain.foreground) == ("toggle-switch", "#9aa3ad")
 
 
 def test_blink_dimmed_and_schema() -> None:
