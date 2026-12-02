@@ -9,6 +9,9 @@ the same version. Versions before 0.8.0b1 were not released.
 
 ### Fixed
 
+- Conditional style: rules with *is* `unavailable` or `unknown` never matched, and an offline
+  key ignored its rules. Such rules now match, so an offline key can show its own icon or
+  colours; other conditions still never match an entity that is not there.
 - A deck behind a bridge kept the firmware it had when it was first set up on its device
   page; it now shows the firmware the bridge reports at every connect.
 
