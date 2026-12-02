@@ -130,7 +130,7 @@ Use `via_device_id` instead of the `via_device`/`async_get_device` APIs deprecat
 The code is split into three projects:
 - `StreamAssistant.Bridge.Core`: everything that matters. `Hosting/BridgeHost` builds the ASP.NET app, and `Prepare()` takes the settings lock, attaches devices and logs the pairing code.
 - `StreamAssistant.Bridge`: thin console program, also intended for the HA add-on.
-- `StreamAssistant.Bridge.Desktop`: Avalonia 12 window, code-only (no XAML). It hosts `BridgeHost` in-process and shows `VirtualDecks`.
+- `StreamAssistant.Bridge.Desktop`: Avalonia 12 window, code-only (no XAML). It hosts `BridgeHost` in-process and shows `VirtualDecks`; `Tray` is its notification-area icon (closing the window hides it on Windows and macOS).
 
 A self-contained exe cannot reference another exe, so shared code goes into Core.
 

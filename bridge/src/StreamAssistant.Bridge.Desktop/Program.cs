@@ -13,6 +13,8 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        App.StartMinimized = args.Contains("--minimized");
+        args = [.. args.Where(arg => arg != "--minimized")];
         var bridge = BridgeHost.Build(args);
         if (!BridgeHost.Prepare(bridge, virtualDecks: true))
         {

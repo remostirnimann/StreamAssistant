@@ -14,6 +14,16 @@ public sealed class App : Application
 
     public static string? StartupError { get; set; }
 
+    /// <summary>Start with the window hidden in the tray (--minimized, for starting at login).</summary>
+    public static bool StartMinimized { get; set; }
+
+    /// <summary>
+    /// Closing the window keeps the bridge running in the tray on Windows and macOS. Linux
+    /// desktops do not all show tray icons, so there closing the window quits.
+    /// </summary>
+    public static bool HideToTray => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
+
+
     /// <summary>The bridge's icon for the windows (scripts/make_brand.py draws it).</summary>
     public static WindowIcon Icon => new(typeof(App).Assembly.GetManifestResourceStream("bridge.png")!);
 
@@ -27,7 +37,30 @@ public sealed class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = Services is not null ? new MainWindow(Services) : ErrorWindow(StartupError ?? "?");
+            if (Services is null)
+            {
+                desktop.MainWindow = ErrorWindow(StartupError ?? "?");
+            }
+            else
+            {
+                var window = new MainWindow(Services) { HideOnClose = HideToTray };
+                var tray = new Tray(Services, window.ShowFromTray, () =>
+                {
+                    window.Close();
+                    desktop.Shutdown();
+                });
+                TrayIcon.SetIcons(this, [tray.Icon]);
+                desktop.Exit += (_, _) => tray.Dispose();
+                if (StartMinimized && HideToTray)
+                {
+                    // The lifetime would show its main window; this one appears from the tray
+                    desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                }
+                else
+                {
+                    desktop.MainWindow = window;
+                }
+            }
         }
         base.OnFrameworkInitializationCompleted();
     }
