@@ -78,14 +78,23 @@ async def test_template_entities_repaint_the_key(hass: HomeAssistant, setup_entr
             {"id": "sub", "name": "Sub", "parent": "main", "keys": {}},
         ]
     }
-    await device.async_set_layout(validate_layout(layout, device.model.key_count))
-    await wait_for(lambda: 0 in transport.images)
-    before = transport.images[0]
+    validated = validate_layout(layout, device.model.key_count)
+    await device.async_set_layout(validated)
+    key = validated["pages"][0]["keys"]["0"]
+
+    async def image() -> bytes:
+        return await device._renderer.async_render(device.model, key_visual(hass, key), upright=False)
+
+    # Rendered here: the key may still show the empty layout's image for a moment
+    before = await image()
+    await wait_for(lambda: transport.images.get(0) == before)
     assert len(device._unsub_texts) == 1
 
     # The key has no entity of its own: the template's entity alone repaints it
     hass.states.async_set("sensor.outside", "-3.5")
-    await wait_for(lambda: transport.images[0] != before)
+    after = await image()
+    assert after != before
+    await wait_for(lambda: transport.images[0] == after)
 
     # Another page has no templates; its trackers go away
     await device.async_show_page("sub")
