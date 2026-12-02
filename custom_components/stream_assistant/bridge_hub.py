@@ -34,6 +34,7 @@ from .const import (
 )
 from .device import BridgeDeckSpec, StreamAssistantConfigEntry, StreamAssistantDevice
 from .protocol.bridge import BridgeClient, BridgeDevice, BridgeError, TouchEvent
+from .releases import release_check
 from .transport import AttachedDeck, DeckTransport
 
 _LOGGER = logging.getLogger(__name__)
@@ -211,8 +212,22 @@ class BridgeHub:
 
     @property
     def latest_version(self) -> str | None:
-        """The bridge release that fits this integration; None for development versions."""
-        return VERSION if _RELEASE.fullmatch(VERSION) else None
+        """The bridge release that fits this integration.
+
+        None for development versions and for versions whose release is not (yet) on
+        GitHub, such as a test build: the bridge could not download it.
+        """
+        if not _RELEASE.fullmatch(VERSION) or not release_check(self.hass).exists(VERSION):
+            return None
+        return VERSION
+
+    async def _async_look_up_release(self) -> None:
+        """Find out whether the fitting release exists; offer it once it does."""
+        if not _RELEASE.fullmatch(VERSION) or release_check(self.hass).exists(VERSION):
+            return
+        if await release_check(self.hass).async_check(VERSION):
+            async_dispatcher_send(self.hass, signal_hub_state(self.entry.entry_id))
+            self.async_check_auto_update()
 
     @property
     def can_update(self) -> bool:
@@ -326,6 +341,9 @@ class BridgeHub:
         self.client.on_nfc = self._on_nfc
         self.client.on_unauthorized = self._on_unauthorized
         self.client.start()
+        self.entry.async_create_background_task(
+            self.hass, self._async_look_up_release(), "stream_assistant release check"
+        )
 
     async def async_stop(self) -> None:
         """Release all decks and disconnect."""
@@ -455,6 +473,10 @@ class BridgeHub:
         async_dispatcher_send(self.hass, signal_hub_state(self.entry.entry_id))
         if connected:
             self.async_check_auto_update()
+            # The release may have been published since the last look
+            self.entry.async_create_background_task(
+                self.hass, self._async_look_up_release(), "stream_assistant release check"
+            )
 
     @callback
     def _on_devices(self, devices: list[BridgeDevice]) -> None:

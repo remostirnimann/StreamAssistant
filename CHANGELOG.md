@@ -9,6 +9,9 @@ the same version. Versions before 0.8.0b1 were not released.
 
 ### Fixed
 
+- The bridge update was offered for versions without a release, for example with a test
+  build of the integration, and then failed. It is now offered only once the release is
+  published on GitHub.
 - A deck behind a bridge kept the firmware it had when it was first set up on its device
   page; it now shows the firmware the bridge reports at every connect.
 
