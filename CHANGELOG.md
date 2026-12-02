@@ -9,6 +9,8 @@ the same version. Versions before 0.8.0b1 were not released.
 
 ### Added
 
+- Decks can be renamed in the editor (*Rename*), to tell several decks apart. The name is the
+  device name in Home Assistant, so renaming the device there works too.
 - Entities to control a deck from automations: switches for *Night brightness* and *Fade
   out when idle*, a *Wake* button, and a *Page* select that shows and changes the page on
   the deck.

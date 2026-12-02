@@ -219,9 +219,29 @@ class StreamAssistantDevice:
         self._blink_timer: CALLBACK_TYPE | None = None
 
     @property
-    def title(self) -> str:
-        """Name shown in the editor and logs."""
+    def default_title(self) -> str:
+        """The deck's name before the user gave it one."""
         return self.bridge.device.name if self.bridge else self.entry.title
+
+    @property
+    def title(self) -> str:
+        """Name shown in the editor and logs: the deck's name in Home Assistant, if renamed there."""
+        if (device := self._deck_device()) and device.name_by_user:
+            return device.name_by_user
+        return self.default_title
+
+    def _deck_device(self) -> dr.DeviceEntry | None:
+        if not self.deck_serial:
+            return None
+        return dr.async_get(self.hass).async_get_device_by_identifier((DOMAIN, self.deck_serial), self.entry.entry_id)
+
+    async def async_rename(self, name: str | None) -> bool:
+        """Give the deck its own name, as renaming it in Home Assistant does; None or "" restores the default."""
+        if (device := self._deck_device()) is None:
+            return False
+        dr.async_get(self.hass).async_update_device(device.id, name_by_user=(name or "").strip() or None)
+        async_dispatcher_send(self.hass, signal_state(self.key))
+        return True
 
     @property
     def layout_revision(self) -> str:

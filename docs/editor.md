@@ -11,6 +11,11 @@ At the top you choose a **device** (a deck or virtual panel) or a **template**. 
 
 ![The key editor with a Stream Deck MK.2](images/editor-keys.png)
 
+**Rename** (next to the template buttons) gives the deck a name of its own, for example to
+tell several decks of the same model apart. It is the deck's name in Home Assistant: renaming
+the device on its device page does the same, and the editor follows. An empty name gives the
+deck its original name back.
+
 The preview shows the keys exactly as the deck draws them, with the live states of their
 entities. Changes are not applied until you choose **Save**; **Discard** loads the stored
 version again. If someone else saved the same layout meanwhile, the editor says so instead
