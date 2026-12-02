@@ -45,6 +45,8 @@ CONF_COLS = "cols"
 CONF_ROWS = "rows"
 
 LONG_PRESS_SECONDS = 0.5
+# How long a key with confirmation waits for the second press
+CONFIRM_SECONDS = 3
 
 EVENT_PRESSED = "pressed"
 EVENT_RELEASED = "released"

@@ -48,6 +48,13 @@ the key briefly before dragging it. Nothing is stored until you save.
   picked with a search; *Automatic* chooses one matching the entity and its state.
 - **Second line:** the entity's state (with brightness, position, temperature or value and
   unit where it has one), your own text, or nothing.
+- **Templates:** the title and your own text can be
+  [templates](https://www.home-assistant.io/docs/configuration/templating/) as in Home
+  Assistant, for example `{{ states('sensor.outside') }} °C` or
+  `{{ states.binary_sensor | selectattr('state', 'eq', 'on') | list | count }} open`.
+  `entity_id` is the key's own entity, so `{{ state_attr(entity_id, 'temperature') }}°`
+  works on any key. The key is drawn again when an entity the template reads changes;
+  templates with `now()` once a minute. A template that fails shows *Template error*.
 - **Colours:** background when on, when off, and the text colour (automatic: black or white,
   whatever is readable).
 
@@ -83,6 +90,14 @@ never matches. Dials use rules for their touch strip segment the same way.
 
 When a key has no long-press action, its short press runs **as the key goes down**, which
 feels instant. With a long-press action, the short press runs on release before 0.5 s.
+
+**Ask for confirmation** protects keys that should not run by accident, such as a garage
+door, an alarm or a lock. The first press only arms the key: it turns yellow and shows
+*Sure? Press again*. A second press within 3 seconds runs the action (the long-press
+action, if the key was armed with a long press). Otherwise the key goes back to normal and
+nothing happens. Keys that only open a page or go back never ask. On dials it applies to
+pushing and tapping the touch strip, not to turning. The key's events fire for both
+presses as usual.
 
 **Run** next to an action does it now, exactly like a press on the deck (events and action),
 also with unsaved changes. **Clear key** empties the key.

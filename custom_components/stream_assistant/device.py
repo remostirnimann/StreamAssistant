@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Hashable
+from collections.abc import Callable, Hashable
 import copy
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -18,8 +18,11 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
+    TrackTemplate,
+    TrackTemplateResult,
     async_call_later,
     async_track_state_change_event,
+    async_track_template_result,
     async_track_time_interval,
 )
 from homeassistant.helpers.storage import Store
@@ -36,6 +39,7 @@ from .const import (
     CONF_DOCK_SERIAL,
     CONF_KIND,
     CONF_ROWS,
+    CONFIRM_SECONDS,
     DIAL_BASE_SECONDS,
     DIAL_SETTLE_SECONDS,
     DOMAIN,
@@ -59,7 +63,17 @@ from .const import (
     signal_state,
     signal_touch,
 )
-from .display import blink_dimmed, control_entities, page_dial_visual, page_key_slot, page_key_visual
+from .display import (
+    blink_dimmed,
+    confirm_visual,
+    control_entities,
+    control_templates,
+    get_template,
+    page_dial_visual,
+    page_key_slot,
+    page_key_visual,
+    template_variables,
+)
 from .layout import (
     ACTION_BACK,
     ACTION_NONE,
@@ -198,7 +212,11 @@ class StreamAssistantDevice:
         # Keys are ints, dials ("dial", index): both are pressed the same way
         self._long_press_timers: dict[Hashable, CALLBACK_TYPE] = {}
         self._short_done: set[Hashable] = set()
+        # Keys and dials waiting for the second press: the action to run and the timer's cancel
+        self._confirming: dict[Hashable, tuple[dict[str, Any], CALLBACK_TYPE]] = {}
         self._unsub_states: CALLBACK_TYPE | None = None
+        # Trackers of the Jinja titles and texts on the page shown
+        self._unsub_texts: list[CALLBACK_TYPE] = []
         # What each key (int) and strip segment (("dial", index)) should show;
         # a finished render is only sent if it still matches
         self._wanted: dict[Hashable, KeyVisual] = {}
@@ -338,9 +356,7 @@ class StreamAssistantDevice:
         self._cancel_timers()
         self._cancel_page_return()
         self._stop_blinking()
-        if self._unsub_states:
-            self._unsub_states()
-            self._unsub_states = None
+        self._untrack_page()
         if self._unsub_template:
             self._unsub_template()
             self._unsub_template = None
@@ -598,10 +614,17 @@ class StreamAssistantDevice:
         return key["short"], key["long"]
 
     @callback
-    def _track_page_entities(self) -> None:
+    def _untrack_page(self) -> None:
         if self._unsub_states:
             self._unsub_states()
             self._unsub_states = None
+        for unsub in self._unsub_texts:
+            unsub()
+        self._unsub_texts = []
+
+    @callback
+    def _track_page_entities(self) -> None:
+        self._untrack_page()
         page = self.page(self.current_page)
         if page is None:
             return
@@ -609,6 +632,31 @@ class StreamAssistantDevice:
         entities = set().union(*(control_entities(c) for c in controls))
         if entities:
             self._unsub_states = async_track_state_change_event(self.hass, sorted(entities), self._on_state_change)
+        # Templates repaint their key when the entities they read change (or time passes)
+        slots = [(int(i), k, False) for i, k in page["keys"].items()]
+        slots += [(int(i), d, True) for i, d in page.get("dials", {}).items()]
+        for index, control, is_dial in slots:
+            if not (texts := control_templates(control)):
+                continue
+            variables = template_variables(control)
+            info = async_track_template_result(
+                self.hass,
+                [TrackTemplate(get_template(self.hass, text), variables) for text in texts],
+                self._text_listener(index, is_dial),
+            )
+            self._unsub_texts.append(info.async_remove)
+
+    def _text_listener(
+        self, index: int, is_dial: bool
+    ) -> Callable[[Event[EventStateChangedData] | None, list[TrackTemplateResult]], None]:
+        @callback
+        def changed(_event: Event[EventStateChangedData] | None, _updates: list[TrackTemplateResult]) -> None:
+            if is_dial:
+                self._schedule_repaint([], [index])
+            else:
+                self._schedule_repaint([index], [])
+
+        return changed
 
     @callback
     def _on_state_change(self, event: Event[EventStateChangedData]) -> None:
@@ -650,7 +698,7 @@ class StreamAssistantDevice:
         for index in keys:
             if index >= self.model.key_count:
                 continue
-            visual = self._blink_phase(index, page_key_visual(self.hass, page, index))
+            visual = self._blink_phase(index, self._visual(index, page_key_visual(self.hass, page, index)))
             self._wanted[index] = visual
             jpeg = await self._renderer.async_render(self.model, visual, upright=False)
             if self._wanted.get(index) != visual or not self.deck_connected:
@@ -667,7 +715,9 @@ class StreamAssistantDevice:
         for index in dials:
             if index >= self.model.dials:
                 continue
-            visual = self._blink_phase(("dial", index), page_dial_visual(self.hass, page, index))
+            visual = self._blink_phase(
+                ("dial", index), self._visual(("dial", index), page_dial_visual(self.hass, page, index))
+            )
             self._wanted[("dial", index)] = visual
             jpeg = await self._renderer.async_render_segment(self.model, visual)
             if self._wanted.get(("dial", index)) != visual or not self.deck_connected:
@@ -693,6 +743,9 @@ class StreamAssistantDevice:
             except TransportError as err:
                 _LOGGER.debug("Lighting dial %s failed: %s", index, err)
                 return
+
+    def _visual(self, slot: Hashable, visual: KeyVisual) -> KeyVisual:
+        return confirm_visual(self.hass) if slot in self._confirming else visual
 
     @callback
     def _blink_phase(self, slot: Hashable, visual: KeyVisual) -> KeyVisual:
@@ -822,6 +875,9 @@ class StreamAssistantDevice:
             cancel()
         self._long_press_timers.clear()
         self._short_done.clear()
+        for _action, cancel in self._confirming.values():
+            cancel()
+        self._confirming.clear()
         self._dial_flush.clear()
         self._dial_pending.clear()
 
@@ -841,16 +897,25 @@ class StreamAssistantDevice:
     @callback
     def _on_key(self, key: int, pressed: bool) -> None:
         short, long = self._actions(key)
-        self._on_press(key, pressed, signal_key(self.key, key), short, long)
+        self._on_press(key, pressed, signal_key(self.key, key), short, long, self._confirms(key))
 
     @callback
     def _on_dial_press(self, index: int, pressed: bool) -> None:
         dial = self._dial(index)
         short, long = (dial["short"], dial["long"]) if dial else (NO_ACTION, NO_ACTION)
-        self._on_press(("dial", index), pressed, signal_dial(self.key, index), short, long)
+        confirm = bool(dial and dial.get("confirm"))
+        self._on_press(("dial", index), pressed, signal_dial(self.key, index), short, long, confirm)
 
     @callback
-    def _on_press(self, key: Hashable, pressed: bool, signal: str, short: dict[str, Any], long: dict[str, Any]) -> None:
+    def _on_press(
+        self,
+        key: Hashable,
+        pressed: bool,
+        signal: str,
+        short: dict[str, Any],
+        long: dict[str, Any],
+        confirm: bool = False,
+    ) -> None:
         """A key or dial went down or up: events, short and long press."""
         if pressed and self._only_wakes():
             # This press only woke the display: no events, no action
@@ -870,7 +935,7 @@ class StreamAssistantDevice:
                 async_dispatcher_send(self.hass, signal, EVENT_LONG_PRESS)
                 if key not in self._short_done:
                     self._short_done.add(key)
-                    self._run(long)
+                    self._run_confirmed(key, long, confirm)
 
             if cancel := self._long_press_timers.pop(key, None):
                 cancel()
@@ -880,7 +945,7 @@ class StreamAssistantDevice:
             if long["type"] == ACTION_NONE:
                 # Nothing to wait for: react on press, feels instant
                 self._short_done.add(key)
-                self._run(short)
+                self._run_confirmed(key, short, confirm)
             return
 
         async_dispatcher_send(self.hass, signal, EVENT_RELEASED)
@@ -889,8 +954,43 @@ class StreamAssistantDevice:
             cancel()
             async_dispatcher_send(self.hass, signal, EVENT_SHORT_PRESS)
             if key not in self._short_done:
-                self._run(short)
+                self._run_confirmed(key, short, confirm)
         self._short_done.discard(key)
+
+    def _confirms(self, index: int) -> bool:
+        page = self.page(self.current_page)
+        key, _is_back = page_key_slot(page, index) if page else (None, False)
+        return bool(key and key.get("confirm"))
+
+    @callback
+    def _run_confirmed(self, slot: Hashable, action: dict[str, Any], confirm: bool) -> None:
+        """Run an action, or with confirmation: arm it on the first press, run it on the second."""
+        if pending := self._confirming.pop(slot, None):
+            # The second press runs what the first one armed, short or long
+            armed, cancel = pending
+            cancel()
+            self._repaint_slot(slot)
+            self._run(armed)
+            return
+        if not confirm or action["type"] in (ACTION_NONE, ACTION_PAGE, ACTION_BACK):
+            # Changing pages is never dangerous
+            self._run(action)
+            return
+
+        @callback
+        def _expired(_now: Any) -> None:
+            if self._confirming.pop(slot, None):
+                self._repaint_slot(slot)
+
+        self._confirming[slot] = (action, async_call_later(self.hass, CONFIRM_SECONDS, _expired))
+        self._repaint_slot(slot)
+
+    @callback
+    def _repaint_slot(self, slot: Hashable) -> None:
+        if isinstance(slot, int):
+            self._schedule_repaint([slot], [])
+        elif isinstance(slot, tuple) and slot[0] == "dial":
+            self._schedule_repaint([], [slot[1]])
 
     @callback
     def _on_button(self, index: int, pressed: bool) -> None:
@@ -982,7 +1082,8 @@ class StreamAssistantDevice:
             kind = EVENT_LONG_PRESS if event.kind == "long" else EVENT_TAP
         async_dispatcher_send(self.hass, signal_touch(self.key), kind, data)
         if dial_index is not None and kind in (EVENT_TAP, EVENT_LONG_PRESS) and (dial := self._dial(dial_index)):
-            self._run(dial["long"] if kind == EVENT_LONG_PRESS else dial["short"])
+            action = dial["long"] if kind == EVENT_LONG_PRESS else dial["short"]
+            self._run_confirmed(("dial", dial_index), action, bool(dial.get("confirm")))
 
     async def async_simulate_dial(self, index: int, gesture: str, page: dict[str, Any] | None = None) -> None:
         """Behave as if a dial was used: "short" / "long" push, or "left" / "right" by one detent."""
