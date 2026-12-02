@@ -5,7 +5,7 @@ All notable changes to Stream Assistant. Format based on
 Home Assistant integration (`manifest.json`); since 0.8.0b1 the bridge is released with
 the same version. Versions before 0.8.0b1 were not released.
 
-## [Unreleased]
+## [1.0.0b1] - 2026-12-02
 
 ### Added
 
@@ -44,14 +44,8 @@ the same version. Versions before 0.8.0b1 were not released.
 
 - Editor: the label *automatic* next to the text colour ran over the edge of the form
   (since 0.10.1).
-
-### Fixed
-
 - Editor: after switching to another deck the preview could keep showing the keys of the
   deck before, when its preview failed. A failed preview now says why.
-
-### Fixed
-
 - Bridge: the firmware of the Stream Deck 15 Module showed as "v". The version is now found
   where the deck puts it; a deck whose version cannot be read shows none and the bridge
   logs the raw report.

@@ -40,20 +40,22 @@
 6. **Features for 1.0.0** (decided 2026-11-21), in this order:
    1. ~~**Diagnostics download**~~ (Home Assistant *Diagnostics*): entry, decks,
       capabilities, connection state, layouts and linked templates in one file, tokens,
-      addresses and serials redacted — next release
-   2. **Behaviour and pages as entities, page service**: a switch for *fade out when idle*,
+      addresses and serials redacted — 1.0.0b1
+   2. ~~**Behaviour and pages as entities, page service**~~: a switch for *fade out when idle*,
       a *wake* button, a select for the page shown, and a service
       `stream_assistant.show_page` (deck, page, optional return after seconds). Automations
       can then show a page when the doorbell rings or a film starts.
-   3. **Conditional style**: colour, icon, blinking or a second icon by state or threshold
+   3. ~~**Conditional style**~~: colour, icon, blinking or a second icon by state or threshold
       (e.g. red when a window is open, from 25 °C), set in the editor without YAML.
-   4. **Templates for title and text**: Jinja like in Home Assistant
+   4. ~~**Templates for title and text**~~: Jinja like in Home Assistant
       (`{{ states('sensor.outside') }} °C`, "3 windows open"), rendered only when the
       entities in them change.
-   5. **Confirmation for sensitive actions**: "press again within 3 s" (garage door, alarm,
+   5. ~~**Confirmation for sensitive actions**~~: "press again within 3 s" (garage door, alarm,
       locks), shown on the key itself; fits the terms of use.
-   6. **Export and import of layouts and templates** as a file: backup, sharing, moving to
+   6. ~~**Export and import of layouts and templates**~~ as a file: backup, sharing, moving to
       another installation (alongside the Elgato import).
+   - All six are in 1.0.0b1, together with renaming decks and the tray icon of the desktop
+     bridge.
    - Done on the way: ~~Elgato profile import~~ and ~~drag and drop in the editor~~ — 0.10.0
    - Also needed for 1.0.0: the USB hardware test (step 3), the MSI and macOS tests and the
      screenshots (steps 4 and 5).
