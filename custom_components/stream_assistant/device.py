@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Hashable
+from collections.abc import Callable, Hashable
 import copy
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -18,8 +18,11 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
+    TrackTemplate,
+    TrackTemplateResult,
     async_call_later,
     async_track_state_change_event,
+    async_track_template_result,
     async_track_time_interval,
 )
 from homeassistant.helpers.storage import Store
@@ -59,7 +62,16 @@ from .const import (
     signal_state,
     signal_touch,
 )
-from .display import blink_dimmed, control_entities, page_dial_visual, page_key_slot, page_key_visual
+from .display import (
+    blink_dimmed,
+    control_entities,
+    control_templates,
+    get_template,
+    page_dial_visual,
+    page_key_slot,
+    page_key_visual,
+    template_variables,
+)
 from .layout import (
     ACTION_BACK,
     ACTION_NONE,
@@ -199,6 +211,8 @@ class StreamAssistantDevice:
         self._long_press_timers: dict[Hashable, CALLBACK_TYPE] = {}
         self._short_done: set[Hashable] = set()
         self._unsub_states: CALLBACK_TYPE | None = None
+        # Trackers of the Jinja titles and texts on the page shown
+        self._unsub_texts: list[CALLBACK_TYPE] = []
         # What each key (int) and strip segment (("dial", index)) should show;
         # a finished render is only sent if it still matches
         self._wanted: dict[Hashable, KeyVisual] = {}
@@ -338,9 +352,7 @@ class StreamAssistantDevice:
         self._cancel_timers()
         self._cancel_page_return()
         self._stop_blinking()
-        if self._unsub_states:
-            self._unsub_states()
-            self._unsub_states = None
+        self._untrack_page()
         if self._unsub_template:
             self._unsub_template()
             self._unsub_template = None
@@ -598,10 +610,17 @@ class StreamAssistantDevice:
         return key["short"], key["long"]
 
     @callback
-    def _track_page_entities(self) -> None:
+    def _untrack_page(self) -> None:
         if self._unsub_states:
             self._unsub_states()
             self._unsub_states = None
+        for unsub in self._unsub_texts:
+            unsub()
+        self._unsub_texts = []
+
+    @callback
+    def _track_page_entities(self) -> None:
+        self._untrack_page()
         page = self.page(self.current_page)
         if page is None:
             return
@@ -609,6 +628,31 @@ class StreamAssistantDevice:
         entities = set().union(*(control_entities(c) for c in controls))
         if entities:
             self._unsub_states = async_track_state_change_event(self.hass, sorted(entities), self._on_state_change)
+        # Templates repaint their key when the entities they read change (or time passes)
+        slots = [(int(i), k, False) for i, k in page["keys"].items()]
+        slots += [(int(i), d, True) for i, d in page.get("dials", {}).items()]
+        for index, control, is_dial in slots:
+            if not (texts := control_templates(control)):
+                continue
+            variables = template_variables(control)
+            info = async_track_template_result(
+                self.hass,
+                [TrackTemplate(get_template(self.hass, text), variables) for text in texts],
+                self._text_listener(index, is_dial),
+            )
+            self._unsub_texts.append(info.async_remove)
+
+    def _text_listener(
+        self, index: int, is_dial: bool
+    ) -> Callable[[Event[EventStateChangedData] | None, list[TrackTemplateResult]], None]:
+        @callback
+        def changed(_event: Event[EventStateChangedData] | None, _updates: list[TrackTemplateResult]) -> None:
+            if is_dial:
+                self._schedule_repaint([], [index])
+            else:
+                self._schedule_repaint([index], [])
+
+        return changed
 
     @callback
     def _on_state_change(self, event: Event[EventStateChangedData]) -> None:
