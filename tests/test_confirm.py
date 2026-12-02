@@ -10,7 +10,7 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed, async_mock_service
 
 from custom_components.stream_assistant.const import CONFIRM_SECONDS
-from custom_components.stream_assistant.display import confirm_visual
+from custom_components.stream_assistant.display import confirm_visual, key_visual
 from custom_components.stream_assistant.layout import validate_layout
 
 from .common import SetupEntry, virtual_entry, wait_for
@@ -42,9 +42,15 @@ async def test_second_press_runs_the_action(hass: HomeAssistant, setup_entry: Se
             {"id": "sub", "name": "Sub", "parent": "main", "keys": {}},
         ]
     }
-    await device.async_set_layout(validate_layout(layout, device.model.key_count))
-    await wait_for(lambda: 0 in transport.images)
-    plain = transport.images[0]
+    validated = validate_layout(layout, device.model.key_count)
+    await device.async_set_layout(validated)
+    # The images the key should show, rendered here: right after the layout is set the key
+    # may still show the empty layout's image, so its first image is not the plain one
+    plain = await device._renderer.async_render(
+        device.model, key_visual(hass, validated["pages"][0]["keys"]["0"]), upright=False
+    )
+    asking = await device._renderer.async_render(device.model, confirm_visual(hass), upright=False)
+    await wait_for(lambda: transport.images.get(0) == plain)
 
     def tap(index: int) -> None:
         transport.press(index, True)
@@ -55,7 +61,7 @@ async def test_second_press_runs_the_action(hass: HomeAssistant, setup_entry: Se
     await hass.async_block_till_done()
     assert not calls
     assert set(device._confirming) == {0}
-    await wait_for(lambda: transport.images[0] != plain)
+    await wait_for(lambda: transport.images[0] == asking)
 
     # Second press within the time runs it and the key looks as before
     tap(0)

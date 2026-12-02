@@ -223,7 +223,9 @@ The installers do this already. For the desktop version:
 The bridge and the integration are released together, with the same version. Each bridge
 has an **update entity** in Home Assistant (on the bridge's device page and under
 *Settings → Updates*): when the integration is updated and the bridge runs another
-version, the entity offers the matching bridge version.
+version, the entity offers the matching bridge version. It is offered only once that
+release is published on GitHub (Home Assistant looks it up when the bridge connects), so
+a development build of the integration never offers an update that cannot be downloaded.
 
 <!-- TODO image: ha-bridge-update (the bridge update in Settings → Updates) -->
 

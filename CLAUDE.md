@@ -21,7 +21,7 @@ wsl.exe -d Ubuntu -- bash -lc 'cd /mnt/d/Projekte/StreamAssistant && ~/.venvs/st
 wsl.exe -d Ubuntu -- bash -lc 'cd /mnt/d/Projekte/StreamAssistant && ~/.venvs/streamassistant/bin/ruff check --fix . && ~/.venvs/streamassistant/bin/ruff format .'
 ```
 
-The tests run the simulated dock (`scripts/fake_dock.py`, fixed port 5343) and `tests/fake_bridge.py` as real servers on 127.0.0.1. `tests/common.py` holds the entry helpers and `wait_for`.
+The tests run the simulated dock (`scripts/fake_dock.py`, fixed port 5343) and `tests/fake_bridge.py` as real servers on 127.0.0.1. `tests/common.py` holds the entry helpers and `wait_for`. The autouse fixture `release_published` (`tests/conftest.py`) pretends every bridge release exists on GitHub, so no test goes to the network (`releases.py` looks releases up before the bridge update is offered).
 
 Quick checks without HA use the Windows venv (`.venv`, Python 3.13 with Pillow, zeroconf and aiohttp):
 

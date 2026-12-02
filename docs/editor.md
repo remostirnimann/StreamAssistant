@@ -78,8 +78,9 @@ key's own) or one of its attributes:
 
 While it holds, the rule sets the background, the text colour and/or the icon (*unchanged*
 keeps the key's own) and can make the key blink. Up to eight rules per key; the first that
-matches applies, so put the most important one first. A rule whose entity is unavailable
-never matches. Dials use rules for their touch strip segment the same way.
+matches applies, so put the most important one first. An entity that is unavailable or
+unknown only matches a rule that asks for it, such as *is* `unavailable`: that way an
+offline key can show its own icon, while thresholds never fire on a missing value. Dials use rules for their touch strip segment the same way.
 
 ![Two rules: red and blinking while the window is open, blue below 18 °C](images/editor-rules.png)
 

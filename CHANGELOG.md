@@ -5,6 +5,23 @@ All notable changes to Stream Assistant. Format based on
 Home Assistant integration (`manifest.json`); since 0.8.0b1 the bridge is released with
 the same version. Versions before 0.8.0b1 were not released.
 
+## [1.0.0b2] - 2026-12-02
+
+### Fixed
+
+- The bridge update was offered for versions without a release, for example with a test
+  build of the integration, and then failed. It is now offered only once the release is
+  published on GitHub.
+- Conditional style: rules with *is* `unavailable` or `unknown` never matched, and an offline
+  key ignored its rules. Such rules now match, so an offline key can show its own icon or
+  colours; other conditions still never match an entity that is not there.
+- A deck behind a bridge kept the firmware it had when it was first set up on its device
+  page; it now shows the firmware the bridge reports at every connect.
+
+### Changed
+
+- Documentation: the Stream Deck 15 Module is tested over USB with the bridge on Linux ARM64.
+
 ## [1.0.0b1] - 2026-12-02
 
 ### Added
