@@ -9,6 +9,9 @@ the same version. Versions before 0.8.0b1 were not released.
 
 ### Added
 
+- Export and import of layouts as a file (*Layout files* in the editor): one deck or
+  template, or everything as a backup, with the keys' images inside. An import turns every
+  layout in the file into a new template.
 - Confirmation for sensitive actions: with *Ask for confirmation* a key or dial only arms
   on the first press, shows *Sure? Press again*, and runs its action on a second press
   within 3 seconds (garage door, alarm, locks).

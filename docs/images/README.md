@@ -18,6 +18,7 @@ Home Assistant or with real hardware.
 | `elgato-import-button.png` | The import button next to *+ Template* (cropped from `?deck=mk2`) | [Elgato import](../elgato-import.md#importing) | editor test page |
 | `elgato-import-choose.png` | Import dialog: choosing profiles, names and models (`?dialog=import&step=choose`) | [Elgato import](../elgato-import.md#importing) | editor test page |
 | `elgato-import-report.png` | Import dialog: the report (`?dialog=import&step=done`) | [Elgato import](../elgato-import.md#importing) | editor test page |
+| `editor-layout-files.png` | Layout files dialog: export and import (`?dialog=files`) | [editor](../editor.md#layout-files) | editor test page |
 | `editor-info.png` | Info & behaviour view | [editor](../editor.md#info-and-behaviour) | editor test page |
 | `editor-template-dialog.png` | New template dialog | [editor](../editor.md#templates) | editor test page |
 | `editor-entity-picker.png` | Entity picker with areas | [editor](../editor.md#keys) | editor test page |
