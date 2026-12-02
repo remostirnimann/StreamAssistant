@@ -119,20 +119,31 @@ async def test_rule_entity_repaints_and_blinks(
             }
         ]
     }
-    await device.async_set_layout(validate_layout(layout, device.model.key_count))
-    await wait_for(lambda: 0 in transport.images)
-    plain = transport.images[0]
+    validated = validate_layout(layout, device.model.key_count)
+    await device.async_set_layout(validated)
+
+    # The images the key should show, rendered here: the key may still show the empty
+    # layout's image for a moment, so waiting for "some image" is not enough
+    async def image(window: str, dimmed: bool = False) -> bytes:
+        hass.states.async_set("binary_sensor.window", window)
+        visual = key_visual(hass, validated["pages"][0]["keys"]["0"])
+        hass.states.async_set("binary_sensor.window", "off")
+        return await device._renderer.async_render(
+            device.model, blink_dimmed(visual) if dimmed else visual, upright=False
+        )
+
+    plain, lit, dark = await image("off"), await image("on"), await image("on", dimmed=True)
+    assert len({plain, lit, dark}) == 3
+    await wait_for(lambda: transport.images.get(0) == plain)
 
     # The rule's entity is followed although the key has none of its own
     hass.states.async_set("binary_sensor.window", "on")
-    await wait_for(lambda: transport.images[0] != plain)
-    lit = transport.images[0]
+    await wait_for(lambda: transport.images[0] == lit)
     assert device._blinking == {0}
 
     freezer.tick(timedelta(seconds=1))
     async_fire_time_changed(hass)
-    await wait_for(lambda: transport.images[0] not in (plain, lit))
-    dark = transport.images[0]
+    await wait_for(lambda: transport.images[0] == dark)
     freezer.tick(timedelta(seconds=1))
     async_fire_time_changed(hass)
     await wait_for(lambda: transport.images[0] == lit)
@@ -141,7 +152,6 @@ async def test_rule_entity_repaints_and_blinks(
     hass.states.async_set("binary_sensor.window", "off")
     await wait_for(lambda: transport.images[0] == plain)
     assert not device._blinking and device._blink_timer is None
-    assert dark != plain
 
     # Changing page ends blinking too
     hass.states.async_set("binary_sensor.window", "on")

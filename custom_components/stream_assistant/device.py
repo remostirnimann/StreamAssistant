@@ -867,10 +867,13 @@ class StreamAssistantDevice:
             self.hass.config_entries.async_schedule_reload(self.entry.entry_id)
             return
 
-        if deck.firmware and self.kind == KIND_DOCK:
+        if deck.firmware and not self.virtual and self.deck_serial:
+            # Decks behind a dock or a bridge: the firmware may be new (update, or a bridge
+            # that reads it better), so the device page follows on every connect. Keyed by
+            # deck_serial: bridge decks are registered under bridge id and device id.
             dr.async_get(self.hass).async_get_or_create(
                 config_entry_id=self.entry.entry_id,
-                identifiers={(DOMAIN, deck.serial)},
+                identifiers={(DOMAIN, self.deck_serial)},
                 sw_version=deck.firmware,
             )
 

@@ -29,7 +29,8 @@ device.
 | Stream Deck Mini (all versions) | 6 (3×2), 80 px | – | – | 🧪 Untested |
 | Stream Deck (first model, 2017) | 15 (5×3), 72 px | – | – | 🧪 Untested |
 | Stream Deck Pedal | 3 pedals | no display | – | 🧪 Untested |
-| Stream Deck Modules 6 / 15 / 32 | 6 / 15 / 32 | – | – | 🧪 Untested |
+| Stream Deck 15 Module | 15 (5×3), 72 px | – | – | ✅ Tested (Linux ARM64, firmware v1.03.000) |
+| Stream Deck Modules 6 / 32 | 6 / 32 | – | – | 🧪 Untested |
 | Stream Deck + XL | 36 (9×4), 112 px | 6 dials, touch strip | – | 📋 Planned |
 
 "–" in the dock column: Elgato's Network Dock does not take this model.
@@ -68,6 +69,7 @@ Stream Deck Studio, with its LED rings and the field to read an NFC tag:
 | Elgato Stream Deck Network Dock | ✅ Tested | One deck per dock; found automatically; follows IP changes |
 | Stream Assistant Bridge, Windows (console and desktop) | ✅ Tested | With virtual and simulated decks; USB decks 🧪 untested |
 | Stream Assistant Bridge, Alpine Linux ARM64 (console) | ✅ Tested | Ran on a Home Assistant Yellow with simulated decks |
+| Stream Assistant Bridge, Linux ARM64 (console) | ✅ Tested | Over USB with a Stream Deck 15 Module; updated from Home Assistant |
 | Stream Assistant Bridge, other Linux, macOS (console and desktop) | 🧪 Untested | Built for every release |
 | Home Assistant add-on with the bridge (USB on the Home Assistant host) | 📋 Planned | |
 | Packages and installers (Windows, macOS, Linux), tray icon | 📋 Planned | Today: unpack and start, see [bridge](bridge.md) |
