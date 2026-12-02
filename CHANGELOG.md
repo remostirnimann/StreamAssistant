@@ -24,6 +24,11 @@ the same version. Versions before 0.8.0b1 were not released.
   or is not a value, or is above or below a number. Set in the editor, up to eight per
   key; the first rule that matches applies.
 
+### Fixed
+
+- Editor: after switching to another deck the preview could keep showing the keys of the
+  deck before, when its preview failed. A failed preview now says why.
+
 ## [0.10.1] - 2026-11-29
 
 ### Added
