@@ -24,6 +24,12 @@ the same version. Versions before 0.8.0b1 were not released.
   or is not a value, or is above or below a number. Set in the editor, up to eight per
   key; the first rule that matches applies.
 
+### Fixed
+
+- Bridge: the firmware of the Stream Deck 15 Module showed as "v". The version is now found
+  where the deck puts it; a deck whose version cannot be read shows none and the bridge
+  logs the raw report.
+
 ## [0.10.1] - 2026-11-29
 
 ### Added
