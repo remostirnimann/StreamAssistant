@@ -117,6 +117,14 @@ async def test_bridge_decks_appear_and_work(
     await hass.async_block_till_done()
     assert hass.states.get(entity_id(hass, "event", f"{BRIDGE_ID}-sim-2_key_0")).state == "unavailable"
 
+    # The deck comes back with another firmware (updated, or read better by a new bridge)
+    await fake_bridge.unplug("sim-2")
+    await fake_bridge.plug(deck("sim-2", 3, 1, firmware="v1.03.000"))
+    await wait_for(lambda: hub.devices["sim-2"].deck_connected)
+    await hass.async_block_till_done()
+    second = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, f"{BRIDGE_ID}-sim-2"), entry.entry_id)
+    assert second.sw_version == "v1.03.000"
+
     # Bridge restart: offline, then everything is painted again
     fake_bridge.images.clear()
     await fake_bridge.drop()
