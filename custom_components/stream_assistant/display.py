@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import dataclasses
+import logging
 from typing import Any
 
 from homeassistant.const import ATTR_FRIENDLY_NAME, ATTR_UNIT_OF_MEASUREMENT, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State
+from homeassistant.exceptions import TemplateError
+from homeassistant.helpers.template import Template, is_template_string
 
+from .const import DOMAIN
 from .layout import (
     BACK_KEY,
     OPERATOR_ABOVE,
@@ -19,6 +23,11 @@ from .layout import (
     SECOND_LINE_TEXT,
 )
 from .render import KeyVisual
+
+_LOGGER = logging.getLogger(__name__)
+
+TEMPLATE_CACHE = f"{DOMAIN}_jinja_cache"
+TEMPLATE_CACHE_SIZE = 256
 
 OFFLINE_BG = "#3a3a3a"
 OFFLINE_FG = "#9aa3ad"
@@ -165,8 +174,8 @@ STATE_LABELS = {
     },
 }
 UI_LABELS = {
-    "de": {"back": "Zurück", "confirm": "Sicher?", "confirm_hint": "Nochmals drücken"},
-    "en": {"back": "Back", "confirm": "Sure?", "confirm_hint": "Press again"},
+    "de": {"back": "Zurück", "template_error": "Template-Fehler", "confirm": "Sicher?", "confirm_hint": "Nochmals drücken"},
+    "en": {"back": "Back", "template_error": "Template error", "confirm": "Sure?", "confirm_hint": "Press again"},
 }
 
 
@@ -280,6 +289,43 @@ def control_entities(control: dict[str, Any] | None) -> set[str]:
     return found
 
 
+def control_templates(control: dict[str, Any] | None) -> list[str]:
+    """Title and own second line of a key or dial that are Jinja templates."""
+    if not control:
+        return []
+    texts = [control.get("title")]
+    if control.get("second_line", SECOND_LINE_STATE) == SECOND_LINE_TEXT:
+        texts.append(control.get("second_text"))
+    return [text for text in texts if text and is_template_string(text)]
+
+
+def template_variables(control: dict[str, Any]) -> dict[str, Any]:
+    """Variables a key's templates can use: `entity_id` is the key's own entity."""
+    return {"entity_id": control.get("entity_id")}
+
+
+def get_template(hass: HomeAssistant, text: str) -> Template:
+    """A compiled template, shared by every key that uses the same text."""
+    cache: dict[str, Template] = hass.data.setdefault(TEMPLATE_CACHE, {})
+    if (template := cache.get(text)) is None:
+        if len(cache) >= TEMPLATE_CACHE_SIZE:
+            cache.clear()
+        template = cache[text] = Template(text, hass)
+    return template
+
+
+def render_text(hass: HomeAssistant, text: str | None, control: dict[str, Any]) -> str:
+    """A title or text as shown: templates rendered, plain text as it is."""
+    if not text or not is_template_string(text):
+        return text or ""
+    try:
+        result = get_template(hass, text).async_render(template_variables(control), parse_result=False)
+    except TemplateError as err:
+        _LOGGER.debug("Template %r failed: %s", text, err)
+        return UI_LABELS[_lang(hass)]["template_error"]
+    return " ".join(str(result).split())
+
+
 def _number(value: Any) -> float | None:
     if isinstance(value, bool):
         return None
@@ -378,7 +424,7 @@ def key_visual(hass: HomeAssistant, key: dict[str, Any] | None) -> KeyVisual:
         return BLANK
 
     state = hass.states.get(key["entity_id"]) if key.get("entity_id") else None
-    title = key.get("title") or ""
+    title = render_text(hass, key.get("title"), key)
     icon_on = _icon_name(key.get("icon"))
     icon_off = _icon_name(key.get("icon_off")) or icon_on
     icon = icon_on
@@ -406,7 +452,7 @@ def key_visual(hass: HomeAssistant, key: dict[str, Any] | None) -> KeyVisual:
 
     second = key.get("second_line", SECOND_LINE_STATE)
     if second == SECOND_LINE_TEXT:
-        subtitle = key.get("second_text") or ""
+        subtitle = render_text(hass, key.get("second_text"), key)
     elif second == SECOND_LINE_STATE and state is not None:
         subtitle = format_state(hass, state)
     else:

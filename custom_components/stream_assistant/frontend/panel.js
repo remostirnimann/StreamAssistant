@@ -74,6 +74,7 @@ const T = {
     titleHint: "Leer = Name der Entity",
     confirm: "Bestätigung verlangen",
     confirmHint: "Die Aktion läuft erst, wenn die Taste innerhalb von 3 s nochmals gedrückt wird. So lange zeigt sie «Sicher?». Für Garagentor, Alarmanlage, Schlösser.",
+    templateHint: "Titel und eigener Text können Templates wie in Home Assistant enthalten, z. B. {{ states('sensor.aussen') }} °C. entity_id ist die Entität der Taste.",
     icon: "Icon",
     iconHint: "z. B. mdi:lightbulb, leer = passend zur Entity",
     second: "Zweite Zeile",
@@ -117,6 +118,7 @@ const T = {
     noEntity: "Keine Entity",
     choose: "Wählen",
     remove: "Entfernen",
+    previewFailed: "Vorschau nicht möglich: {error}",
     sectionRules: "Bedingter Stil",
     rulesHelp: "Ändert das Aussehen, solange eine Bedingung zutrifft, z. B. rot bei offenem Fenster oder ab 25 °C. Die erste zutreffende Regel gilt. «über» und «unter» vergleichen Zahlen.",
     rule: "Regel {n}",
@@ -323,6 +325,7 @@ const T = {
     titleHint: "Empty = entity name",
     confirm: "Ask for confirmation",
     confirmHint: "The action only runs when the key is pressed again within 3 s; until then it shows “Sure?”. For garage doors, alarms, locks.",
+    templateHint: "Title and custom text can contain templates as in Home Assistant, e.g. {{ states('sensor.outside') }} °C. entity_id is the key's entity.",
     icon: "Icon",
     iconHint: "e.g. mdi:lightbulb, empty = matching the entity",
     second: "Second line",
@@ -366,6 +369,7 @@ const T = {
     noEntity: "No entity",
     choose: "Choose",
     remove: "Remove",
+    previewFailed: "Preview not possible: {error}",
     sectionRules: "Conditional style",
     rulesHelp: "Changes the look while a condition holds, e.g. red while a window is open or from 25 °C. The first rule that matches applies. “above” and “below” compare numbers.",
     rule: "Rule {n}",
@@ -707,6 +711,9 @@ class StreamAssistantPanel extends HTMLElement {
     this.selected = null;
     this.dirty = false;
     this.message = "";
+    this.images = [];
+    this.dialImages = [];
+    this.previewError = "";
     if (this.view === "info" && !this.isTemplate) {
       await this._showView("info");
       return;
@@ -765,18 +772,33 @@ class StreamAssistantPanel extends HTMLElement {
 
   async _preview() {
     if (!this.entryId || !this.info?.model || !this.page) return;
+    // An answer for another deck, template or page must not paint over this one
+    const request = (this._previewRequest = (this._previewRequest || 0) + 1);
+    const target = `${this.targetKind}:${this.entryId}:${this.page.id}`;
     try {
       const result = await this._hass.callWS({
         type: "stream_assistant/preview",
         ...this._targetParams,
         page: this._cleanPage(this.page),
       });
+      if (request !== this._previewRequest || target !== `${this.targetKind}:${this.entryId}:${this.page?.id}`) return;
       this.images = result.images;
       this.dialImages = result.dials || [];
+      this.previewError = "";
       this._renderDeck();
-    } catch (_err) {
-      // Typing in progress (e.g. half an entity id): keep the last preview
+    } catch (err) {
+      if (request !== this._previewRequest) return;
+      // Typing in progress (e.g. half an entity id) keeps the last preview; say why it is not updated
+      this.previewError = err.message || String(err);
+      this._renderPreviewError();
     }
+  }
+
+  _renderPreviewError() {
+    const box = this.shadowRoot.getElementById("preview-error");
+    if (!box) return;
+    box.hidden = !this.previewError;
+    box.textContent = this.previewError ? this.t.previewFailed.replace("{error}", this.previewError) : "";
   }
 
   _maybeRefreshForStates() {
@@ -1483,6 +1505,7 @@ class StreamAssistantPanel extends HTMLElement {
           <div class="tabs" id="tabs"></div>
           <div class="card deck-card">
             <div class="deck" id="deck"></div>
+            <p class="warn-text" id="preview-error" hidden></p>
             <p class="hint">${t.hint}</p>
           </div>
         </section>
@@ -1967,7 +1990,7 @@ class StreamAssistantPanel extends HTMLElement {
       </div>
       <div class="section">
         <h3>${t.sectionLook}</h3>
-        <label>${t.titleField}<input data-field="title" maxlength="40" value="${esc(key.title)}" placeholder="${esc(t.titleHint)}"></label>
+        <label>${t.titleField}<input data-field="title" maxlength="255" value="${esc(key.title)}" placeholder="${esc(t.titleHint)}"></label>
         <div class="grid2">
           <div class="field"><span class="field-label">${t.iconOn}</span>${this._iconField("key:icon", key.icon)}</div>
           <div class="field"><span class="field-label">${t.iconOff}</span>${this._iconField("key:icon_off", key.icon_off)}</div>
@@ -1978,7 +2001,8 @@ class StreamAssistantPanel extends HTMLElement {
           <option value="text" ${second === "text" ? "selected" : ""}>${t.secondText}</option>
           <option value="none" ${second === "none" ? "selected" : ""}>${t.secondNone}</option>
         </select></label>
-        ${second === "text" ? `<label>${t.secondTextField}<input data-field="second_text" maxlength="40" value="${esc(key.second_text)}"></label>` : ""}
+        ${second === "text" ? `<label>${t.secondTextField}<input data-field="second_text" maxlength="255" value="${esc(key.second_text)}"></label>` : ""}
+        <p class="help">${esc(t.templateHint)}</p>
         <div class="grid3">
           <label>${t.onColor}<input type="color" data-field="on_color" value="${esc(key.on_color)}"></label>
           <label>${t.offColor}<input type="color" data-field="off_color" value="${esc(key.off_color)}"></label>
@@ -2590,7 +2614,7 @@ const STYLE = `
   .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .icon-input { display: flex; align-items: center; gap: 8px; }
-  .color-auto { display: flex; align-items: center; gap: 8px; }
+  .color-auto { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
   .color-auto input[type=color] { flex: 0 0 48px; width: 48px; }
   .form-foot { display: flex; justify-content: flex-end; margin-top: 20px; }
   .header-views { display: flex; align-self: stretch; margin-left: auto; gap: 4px; }

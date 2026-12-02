@@ -99,6 +99,8 @@ OPERATOR_IS_NOT = "is_not"
 OPERATOR_ABOVE = "above"
 OPERATOR_BELOW = "below"
 MAX_RULES = 8
+# Title and second line; long enough for a Jinja template
+MAX_TEXT = 255
 
 RULE_SCHEMA = vol.Schema(
     {
@@ -131,14 +133,14 @@ ACTION_SCHEMA = vol.Schema(
 
 KEY_SCHEMA = vol.Schema(
     {
-        vol.Optional("title", default=""): vol.All(cv.string, vol.Length(max=40)),
+        vol.Optional("title", default=""): vol.All(cv.string, vol.Length(max=MAX_TEXT)),
         vol.Optional("icon", default=None): vol.Any(None, MDI_ICON),
         vol.Optional("icon_off", default=None): vol.Any(None, MDI_ICON),
         vol.Optional("entity_id", default=None): vol.Any(None, cv.entity_id),
         vol.Optional("second_line", default=SECOND_LINE_STATE): vol.In(
             [SECOND_LINE_STATE, SECOND_LINE_TEXT, SECOND_LINE_NONE]
         ),
-        vol.Optional("second_text", default=""): vol.All(cv.string, vol.Length(max=40)),
+        vol.Optional("second_text", default=""): vol.All(cv.string, vol.Length(max=MAX_TEXT)),
         vol.Optional("on_color", default=DEFAULT_ON_COLOR): HEX_COLOR,
         vol.Optional("off_color", default=DEFAULT_OFF_COLOR): HEX_COLOR,
         vol.Optional("text_color", default=None): vol.Any(None, HEX_COLOR),
