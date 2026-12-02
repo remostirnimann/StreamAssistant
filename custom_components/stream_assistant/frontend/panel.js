@@ -56,6 +56,7 @@ const T = {
     newFolder: "+ Ordner",
     folderName: "Name des neuen Ordners",
     rename: "Umbenennen",
+    renameDeck: "Name des Decks (leer = «{name}»):",
     deletePage: "Ordner löschen",
     confirmDelete: "Ordner und alle Tasten darin löschen?",
     showOnDeck: "Auf Deck anzeigen",
@@ -323,6 +324,7 @@ const T = {
     newFolder: "+ Folder",
     folderName: "Name of the new folder",
     rename: "Rename",
+    renameDeck: "Name of the deck (empty = “{name}”):",
     deletePage: "Delete folder",
     confirmDelete: "Delete the folder and all its keys?",
     showOnDeck: "Show on deck",
@@ -1322,6 +1324,21 @@ class StreamAssistantPanel extends HTMLElement {
     this._renderAll();
   }
 
+  async _renameDeck() {
+    const fallback = this.info.default_title || this.info.title;
+    const name = prompt(this.t.renameDeck.replace("{name}", fallback), this.info.title);
+    if (name === null) return;
+    try {
+      const result = await this._hass.callWS({ type: "stream_assistant/rename", entry_id: this.entryId, name: name.trim().slice(0, 60) });
+      await this._refreshLists();
+      this.info.title = result.title;
+      this._renderAll();
+    } catch (err) {
+      this.message = err.message || String(err);
+      this._renderStatus();
+    }
+  }
+
   async _deleteTemplate() {
     if (!confirm(this.t.confirmDeleteTemplate)) return;
     await this._hass.callWS({ type: "stream_assistant/template/delete", template_id: this.entryId });
@@ -1876,6 +1893,7 @@ class StreamAssistantPanel extends HTMLElement {
       bar.innerHTML = `<ha-icon icon="mdi:link-variant"></ha-icon>
         <span class="link-text">${esc(t.linkedTo.replace("{name}", tpl?.title || "?"))} ${dropped}</span>
         <span class="spacer"></span>
+        <button class="btn small" data-role="rename-deck">${t.rename}</button>
         <button class="btn small" data-role="open-template">${t.openTemplate}</button>
         <button class="btn small" data-role="detach">${t.detach}</button>`;
       return;
@@ -1887,6 +1905,7 @@ class StreamAssistantPanel extends HTMLElement {
       <span class="link-text">${t.ownLayout}</span>
       <span class="spacer"></span>
       ${options ? `<select data-role="link" aria-label="${esc(t.assignTemplate)}"><option value="">${t.assignTemplate}</option>${options}</select>` : ""}
+      <button class="btn small" data-role="rename-deck">${t.rename}</button>
       <button class="btn small" data-role="save-as-template">${t.saveAsTemplate}</button>`;
   }
 
@@ -2491,6 +2510,8 @@ class StreamAssistantPanel extends HTMLElement {
       this._detach();
     } else if (role === "rename-template") {
       this._renameTemplate();
+    } else if (role === "rename-deck") {
+      this._renameDeck();
     } else if (role === "delete-template") {
       this._deleteTemplate();
     } else if (role === "pick-entity") {
