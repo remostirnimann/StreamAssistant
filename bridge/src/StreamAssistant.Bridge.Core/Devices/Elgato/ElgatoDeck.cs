@@ -70,6 +70,14 @@ public sealed class ElgatoDeck : IControlDevice, IDisposable
         {
             throw new IOException("The deck reports no serial number");
         }
+        if (!ElgatoModel.LooksLikeVersion(firmware))
+        {
+            // Shown in the log so the report can be understood next time
+            logger.LogWarning(
+                "{Model} {Serial}: firmware version not readable (\"{Firmware}\"), report {Report:X2}: {Bytes}",
+                model.Name, serial, firmware, model.FirmwareReport, TryHex(() => hid.GetFeature(model.FirmwareReport)));
+            firmware = "";
+        }
         var info = new DeviceInfo(
             Id: $"elgato-{serial}",
             Vendor: "Elgato",
@@ -84,6 +92,18 @@ public sealed class ElgatoDeck : IControlDevice, IDisposable
         deck._reader = new Thread(deck.ReadLoop) { IsBackground = true, Name = $"{info.Id} input" };
         deck._reader.Start();
         return deck;
+    }
+
+    private static string TryHex(Func<byte[]> read)
+    {
+        try
+        {
+            return Convert.ToHexString(read());
+        }
+        catch (Exception err) when (err is IOException or TimeoutException or InvalidOperationException)
+        {
+            return err.Message;
+        }
     }
 
     public Task SetBrightnessAsync(int percent, CancellationToken cancellationToken)

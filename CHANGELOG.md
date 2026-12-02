@@ -41,6 +41,12 @@ the same version. Versions before 0.8.0b1 were not released.
 - Editor: after switching to another deck the preview could keep showing the keys of the
   deck before, when its preview failed. A failed preview now says why.
 
+### Fixed
+
+- Bridge: the firmware of the Stream Deck 15 Module showed as "v". The version is now found
+  where the deck puts it; a deck whose version cannot be read shows none and the bridge
+  logs the raw report.
+
 ## [0.10.1] - 2026-11-29
 
 ### Added
