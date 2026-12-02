@@ -174,7 +174,12 @@ STATE_LABELS = {
     },
 }
 UI_LABELS = {
-    "de": {"back": "Zurück", "template_error": "Template-Fehler", "confirm": "Sicher?", "confirm_hint": "Nochmals drücken"},
+    "de": {
+        "back": "Zurück",
+        "template_error": "Template-Fehler",
+        "confirm": "Sicher?",
+        "confirm_hint": "Nochmals drücken",
+    },
     "en": {"back": "Back", "template_error": "Template error", "confirm": "Sure?", "confirm_hint": "Press again"},
 }
 

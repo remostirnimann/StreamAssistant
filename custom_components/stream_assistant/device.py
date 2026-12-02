@@ -63,7 +63,17 @@ from .const import (
     signal_state,
     signal_touch,
 )
-from .display import blink_dimmed, confirm_visual, control_entities, page_dial_visual, page_key_slot, page_key_visual
+from .display import (
+    blink_dimmed,
+    confirm_visual,
+    control_entities,
+    control_templates,
+    get_template,
+    page_dial_visual,
+    page_key_slot,
+    page_key_visual,
+    template_variables,
+)
 from .layout import (
     ACTION_BACK,
     ACTION_NONE,
