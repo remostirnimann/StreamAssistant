@@ -88,8 +88,15 @@ internal sealed class FakeHid(string serial = "AL12K1A01234") : IHidDevice
     /// <summary>Firmware in report 0xA1 (Mini); null: the report fails.</summary>
     public string? MiniFirmware { get; set; }
 
+    /// <summary>Report 0x05 as the deck sends it, instead of the MK.2's.</summary>
+    public byte[]? FirmwareReport { get; set; }
+
     public byte[] GetFeature(byte reportId)
     {
+        if (reportId == 0x05 && FirmwareReport is not null)
+        {
+            return FirmwareReport;
+        }
         var report = new byte[32];
         report[0] = reportId;
         switch (reportId)
@@ -433,6 +440,38 @@ public sealed class ElgatoTests
 
         var broken = Assert.Throws<DeviceException>(() => KeyImages.Decode(new byte[] { 1, 2, 3 }, 72, 72));
         Assert.Equal("invalid_message", broken.Code);
+    }
+
+    [Fact]
+    public void Firmware_is_found_where_the_deck_puts_it()
+    {
+        // As the 15 Module answered: the length byte covers only the "v"
+        var report = new byte[32];
+        report[0] = 0x05;
+        report[1] = 5;
+        Encoding.ASCII.GetBytes("v3.00.009").CopyTo(report, 6);
+        var hid = new FakeHid { FirmwareReport = report };
+        using (var module = ElgatoDeck.Start(hid, Mk2, usbSerial: null, TimeProvider.System, NullLogger.Instance))
+        {
+            Assert.Equal("v3.00.009", module.Info.Firmware);
+        }
+
+        // Nothing that looks like a version: none rather than a stray letter
+        var unreadable = new byte[32];
+        unreadable[0] = 0x05;
+        unreadable[1] = 5;
+        unreadable[6] = (byte)'v';
+        hid = new FakeHid { FirmwareReport = unreadable };
+        using (var odd = ElgatoDeck.Start(hid, Mk2, usbSerial: null, TimeProvider.System, NullLogger.Instance))
+        {
+            Assert.Null(odd.Info.Firmware);
+        }
+
+        Assert.True(ElgatoModel.LooksLikeVersion("1.01.000"));
+        Assert.False(ElgatoModel.LooksLikeVersion("v"));
+        Assert.False(ElgatoModel.LooksLikeVersion("100"));
+        Assert.Equal("", ElgatoModel.VersionIn([0x05, 0x00]));
+        Assert.Equal("2.0.1", ElgatoModel.VersionIn([0x05, (byte)'a', 0x00, .. "1.0"u8, 0x01, .. "2.0.1"u8]));
     }
 
     [Fact]

@@ -72,6 +72,9 @@ const T = {
     sectionLook: "Darstellung",
     titleField: "Titel",
     titleHint: "Leer = Name der Entity",
+    confirm: "Bestätigung verlangen",
+    confirmHint: "Die Aktion läuft erst, wenn die Taste innerhalb von 3 s nochmals gedrückt wird. So lange zeigt sie «Sicher?». Für Garagentor, Alarmanlage, Schlösser.",
+    templateHint: "Titel und eigener Text können Templates wie in Home Assistant enthalten, z. B. {{ states('sensor.aussen') }} °C. entity_id ist die Entität der Taste.",
     icon: "Icon",
     iconHint: "z. B. mdi:lightbulb, leer = passend zur Entity",
     second: "Zweite Zeile",
@@ -115,6 +118,7 @@ const T = {
     noEntity: "Keine Entity",
     choose: "Wählen",
     remove: "Entfernen",
+    previewFailed: "Vorschau nicht möglich: {error}",
     sectionRules: "Bedingter Stil",
     rulesHelp: "Ändert das Aussehen, solange eine Bedingung zutrifft, z. B. rot bei offenem Fenster oder ab 25 °C. Die erste zutreffende Regel gilt. «über» und «unter» vergleichen Zahlen.",
     rule: "Regel {n}",
@@ -187,6 +191,17 @@ const T = {
     templateNamePlaceholder: "z. B. Wohnzimmer",
     model: "Modell",
     freeGrid: "Freies Raster (virtuelles Panel) …",
+    filesTitle: "Layout-Dateien",
+    filesHelp: "Sichern, teilen oder auf ein anderes Home Assistant übertragen. Bilder der Tasten sind in der Datei enthalten.",
+    exportTitle: "Exportieren",
+    exportCurrent: "Dieses Layout exportieren",
+    exportAll: "Alles exportieren (Sicherung)",
+    exportHelp: "Ein verknüpftes Deck exportiert seine Vorlage. «Alles» enthält alle Vorlagen und alle Decks mit eigenem Layout.",
+    exportDone: "Datei {file} heruntergeladen.",
+    importLayoutTitle: "Importieren",
+    importLayoutHelp: "Wähle eine mit Stream Assistant exportierte Datei (.json). Jedes Layout darin wird eine neue Vorlage; bestehende Layouts bleiben unverändert.",
+    layoutFile: "Layout-Datei",
+    importLayoutStart: "Importieren",
     importElgato: "Elgato-Profil importieren",
     importHelp: "Wähle ein Profil, das du in der Stream-Deck-App exportiert hast (.streamDeckProfile), oder eine Sicherung aller Profile (.streamDeckProfilesBackup). Pro Profil entsteht eine Vorlage. Übernommen werden Tasten des Home-Assistant-Plugins, Ordner und Seitenwechsel. Alles andere bleibt leer und steht im Bericht.",
     importFile: "Profil-Datei",
@@ -212,6 +227,10 @@ const T = {
       too_large: "Die Datei ist zu gross (höchstens 64 MB).",
       no_file: "Es wurde keine Datei übermittelt.",
       unauthorized: "Nur Administratoren dürfen Profile importieren.",
+      not_layout_file: "Die Datei ist keine Layout-Datei von Stream Assistant.",
+      newer_version: "Die Datei stammt von einer neueren Version von Stream Assistant. Bitte zuerst aktualisieren.",
+      invalid_file: "Die Datei ist beschädigt oder enthält ein ungültiges Layout.",
+      unknown_model: "Die Datei enthält ein Modell, das diese Version nicht kennt.",
     },
     importReasons: {
       unsupported: "Aktion ohne Gegenstück in Stream Assistant",
@@ -229,6 +248,7 @@ const T = {
       moved: "Auf Taste {detail} verschoben (Taste 1 ist «Zurück»)",
       link_added: "Taste zur Seite «{detail}» ergänzt",
       unknown_entity: "Entität fehlt in Home Assistant",
+      image_missing: "Bild fehlt",
       invalid_entity: "Ungültige Entität",
       image_skipped: "Bild nicht übernommen (Format oder Grösse)",
       multi_action_step: "Multi-Action: nur der Home-Assistant-Schritt übernommen",
@@ -319,6 +339,9 @@ const T = {
     sectionLook: "Appearance",
     titleField: "Title",
     titleHint: "Empty = entity name",
+    confirm: "Ask for confirmation",
+    confirmHint: "The action only runs when the key is pressed again within 3 s; until then it shows “Sure?”. For garage doors, alarms, locks.",
+    templateHint: "Title and custom text can contain templates as in Home Assistant, e.g. {{ states('sensor.outside') }} °C. entity_id is the key's entity.",
     icon: "Icon",
     iconHint: "e.g. mdi:lightbulb, empty = matching the entity",
     second: "Second line",
@@ -362,6 +385,7 @@ const T = {
     noEntity: "No entity",
     choose: "Choose",
     remove: "Remove",
+    previewFailed: "Preview not possible: {error}",
     sectionRules: "Conditional style",
     rulesHelp: "Changes the look while a condition holds, e.g. red while a window is open or from 25 °C. The first rule that matches applies. “above” and “below” compare numbers.",
     rule: "Rule {n}",
@@ -434,6 +458,17 @@ const T = {
     templateNamePlaceholder: "e.g. Living room",
     model: "Model",
     freeGrid: "Free grid (virtual panel) …",
+    filesTitle: "Layout files",
+    filesHelp: "Back up, share or move to another Home Assistant. The keys' images are included in the file.",
+    exportTitle: "Export",
+    exportCurrent: "Export this layout",
+    exportAll: "Export everything (backup)",
+    exportHelp: "A linked deck exports its template. “Everything” contains all templates and all decks with a layout of their own.",
+    exportDone: "Downloaded {file}.",
+    importLayoutTitle: "Import",
+    importLayoutHelp: "Choose a file exported by Stream Assistant (.json). Every layout in it becomes a new template; existing layouts stay as they are.",
+    layoutFile: "Layout file",
+    importLayoutStart: "Import",
     importElgato: "Import Elgato profile",
     importHelp: "Choose a profile exported from the Stream Deck app (.streamDeckProfile) or a backup of all profiles (.streamDeckProfilesBackup). Each profile becomes a template. Keys of the Home Assistant plugin, folders and page changes are taken over. Everything else stays empty and is listed in the report.",
     importFile: "Profile file",
@@ -459,6 +494,10 @@ const T = {
       too_large: "The file is too large (64 MB at most).",
       no_file: "No file was sent.",
       unauthorized: "Only administrators may import profiles.",
+      not_layout_file: "The file is not a Stream Assistant layout file.",
+      newer_version: "The file comes from a newer version of Stream Assistant. Please update first.",
+      invalid_file: "The file is damaged or contains an invalid layout.",
+      unknown_model: "The file contains a model this version does not know.",
     },
     importReasons: {
       unsupported: "Action without a counterpart in Stream Assistant",
@@ -476,6 +515,7 @@ const T = {
       moved: "Moved to key {detail} (key 1 is “back”)",
       link_added: "Key to page “{detail}” added",
       unknown_entity: "Entity missing in Home Assistant",
+      image_missing: "Image missing",
       invalid_entity: "Invalid entity",
       image_skipped: "Image not taken over (format or size)",
       multi_action_step: "Multi action: only the Home Assistant step taken over",
@@ -703,6 +743,9 @@ class StreamAssistantPanel extends HTMLElement {
     this.selected = null;
     this.dirty = false;
     this.message = "";
+    this.images = [];
+    this.dialImages = [];
+    this.previewError = "";
     if (this.view === "info" && !this.isTemplate) {
       await this._showView("info");
       return;
@@ -761,18 +804,33 @@ class StreamAssistantPanel extends HTMLElement {
 
   async _preview() {
     if (!this.entryId || !this.info?.model || !this.page) return;
+    // An answer for another deck, template or page must not paint over this one
+    const request = (this._previewRequest = (this._previewRequest || 0) + 1);
+    const target = `${this.targetKind}:${this.entryId}:${this.page.id}`;
     try {
       const result = await this._hass.callWS({
         type: "stream_assistant/preview",
         ...this._targetParams,
         page: this._cleanPage(this.page),
       });
+      if (request !== this._previewRequest || target !== `${this.targetKind}:${this.entryId}:${this.page?.id}`) return;
       this.images = result.images;
       this.dialImages = result.dials || [];
+      this.previewError = "";
       this._renderDeck();
-    } catch (_err) {
-      // Typing in progress (e.g. half an entity id): keep the last preview
+    } catch (err) {
+      if (request !== this._previewRequest) return;
+      // Typing in progress (e.g. half an entity id) keeps the last preview; say why it is not updated
+      this.previewError = err.message || String(err);
+      this._renderPreviewError();
     }
+  }
+
+  _renderPreviewError() {
+    const box = this.shadowRoot.getElementById("preview-error");
+    if (!box) return;
+    box.hidden = !this.previewError;
+    box.textContent = this.previewError ? this.t.previewFailed.replace("{error}", this.previewError) : "";
   }
 
   _maybeRefreshForStates() {
@@ -794,6 +852,7 @@ class StreamAssistantPanel extends HTMLElement {
       if (!out[field]) out[field] = null;
     }
     if (out.font_size === "" || out.font_size === undefined) out.font_size = null;
+    out.confirm = Boolean(out.confirm);
     out.rules = (out.rules || []).map((rule) => ({
       ...rule,
       entity_id: rule.entity_id || null,
@@ -1134,6 +1193,89 @@ class StreamAssistantPanel extends HTMLElement {
     }
   }
 
+  // Export and import of layout files (layout_io.py)
+
+  _openFilesDialog() {
+    if (!this._confirmLeave()) return;
+    this._picker = { kind: "files" };
+    this._files = { busy: false, error: "" };
+    this._renderFiles();
+    this.shadowRoot.getElementById("picker").showModal();
+  }
+
+  _renderFiles() {
+    const t = this.t;
+    const state = this._files;
+    const busy = state.busy ? "disabled" : "";
+    this.shadowRoot.getElementById("picker").innerHTML = `
+      <div class="dlg-head"><h2>${t.filesTitle}</h2><button type="button" class="icon-btn" data-role="pk-close" aria-label="${esc(t.close)}"><ha-icon icon="mdi:close"></ha-icon></button></div>
+      <div class="dlg-body">
+        <p class="help">${esc(t.filesHelp)}</p>
+        <h3>${t.exportTitle}</h3>
+        <div class="row-buttons">
+          ${this.entryId ? `<button type="button" class="btn" data-role="exp-current" ${busy}>${t.exportCurrent}</button>` : ""}
+          <button type="button" class="btn" data-role="exp-all" ${busy}>${t.exportAll}</button>
+        </div>
+        <p class="help">${esc(t.exportHelp)}</p>
+        ${state.done ? `<p>${esc(t.exportDone.replace("{file}", state.done))}</p>` : ""}
+        <h3>${t.importLayoutTitle}</h3>
+        <p class="help">${esc(t.importLayoutHelp)}</p>
+        <label>${t.layoutFile}<input id="lay-file" type="file" accept=".json,application/json"></label>
+        ${state.busy ? `<p>${t.importReading}</p>` : ""}
+        ${state.error ? `<p class="warn-text">${esc(state.error)}</p>` : ""}
+      </div>
+      <div class="dlg-foot">
+        <button type="button" class="btn" data-role="pk-close">${t.close}</button>
+        <button type="button" class="btn primary" data-role="lay-upload" ${busy}>${t.importLayoutStart}</button>
+      </div>`;
+  }
+
+  async _exportLayout(all) {
+    const state = this._files;
+    state.busy = true;
+    state.error = "";
+    this._renderFiles();
+    try {
+      const params = all ? { all: true } : this._targetParams;
+      const content = await this._hass.callWS({ type: "stream_assistant/export", ...params });
+      const base = all ? "stream-assistant-backup" : `stream-assistant-${content.items[0]?.name || "layout"}`;
+      const file = `${base.toLowerCase().replace(/[^a-z0-9äöü]+/g, "-").replace(/^-|-$/g, "")}.json`;
+      const url = URL.createObjectURL(new Blob([JSON.stringify(content, null, 1)], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = file;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      this._files = { busy: false, error: "", done: file };
+    } catch (err) {
+      this._files = { busy: false, error: err.message || String(err) };
+    }
+    this._renderFiles();
+  }
+
+  async _uploadLayout() {
+    const t = this.t;
+    const file = this.shadowRoot.getElementById("lay-file")?.files?.[0];
+    if (!file) return;
+    const form = new FormData();
+    form.append("file", file, file.name);
+    this._files = { busy: true, error: "" };
+    this._renderFiles();
+    try {
+      const response = await this._hass.fetchWithAuth("/api/stream_assistant/import/layout", { method: "POST", body: form });
+      const data = await response.json().catch(() => ({ error: `HTTP ${response.status}` }));
+      if (!response.ok) throw new Error(t.importErrors[data.error] || data.error || `HTTP ${response.status}`);
+      await this._refreshLists();
+      // The Elgato import's report view shows what was created
+      this._picker = { kind: "import" };
+      this._import = { step: "done", results: data.templates, error: "" };
+      this._renderImport();
+    } catch (err) {
+      this._files = { busy: false, error: err.message || String(err) };
+      this._renderFiles();
+    }
+  }
+
   async _openImported() {
     const first = this._import.results[0];
     this._closePicker();
@@ -1464,6 +1606,7 @@ class StreamAssistantPanel extends HTMLElement {
         </label>
         <button class="btn small" data-role="new-template">${t.newTemplate}</button>
         <button class="btn small" data-role="import-elgato" title="${esc(t.importElgato)}" aria-label="${esc(t.importElgato)}"><ha-icon icon="mdi:import"></ha-icon></button>
+        <button class="btn small" data-role="layout-files" title="${esc(t.filesTitle)}" aria-label="${esc(t.filesTitle)}"><ha-icon icon="mdi:file-swap-outline"></ha-icon></button>
         <span id="status-chip"></span>
         <span class="spacer"></span>
         <span id="status-text" class="status-text"></span>
@@ -1478,6 +1621,7 @@ class StreamAssistantPanel extends HTMLElement {
           <div class="tabs" id="tabs"></div>
           <div class="card deck-card">
             <div class="deck" id="deck"></div>
+            <p class="warn-text" id="preview-error" hidden></p>
             <p class="hint">${t.hint}</p>
           </div>
         </section>
@@ -1962,7 +2106,7 @@ class StreamAssistantPanel extends HTMLElement {
       </div>
       <div class="section">
         <h3>${t.sectionLook}</h3>
-        <label>${t.titleField}<input data-field="title" maxlength="40" value="${esc(key.title)}" placeholder="${esc(t.titleHint)}"></label>
+        <label>${t.titleField}<input data-field="title" maxlength="255" value="${esc(key.title)}" placeholder="${esc(t.titleHint)}"></label>
         <div class="grid2">
           <div class="field"><span class="field-label">${t.iconOn}</span>${this._iconField("key:icon", key.icon)}</div>
           <div class="field"><span class="field-label">${t.iconOff}</span>${this._iconField("key:icon_off", key.icon_off)}</div>
@@ -1973,7 +2117,8 @@ class StreamAssistantPanel extends HTMLElement {
           <option value="text" ${second === "text" ? "selected" : ""}>${t.secondText}</option>
           <option value="none" ${second === "none" ? "selected" : ""}>${t.secondNone}</option>
         </select></label>
-        ${second === "text" ? `<label>${t.secondTextField}<input data-field="second_text" maxlength="40" value="${esc(key.second_text)}"></label>` : ""}
+        ${second === "text" ? `<label>${t.secondTextField}<input data-field="second_text" maxlength="255" value="${esc(key.second_text)}"></label>` : ""}
+        <p class="help">${esc(t.templateHint)}</p>
         <div class="grid3">
           <label>${t.onColor}<input type="color" data-field="on_color" value="${esc(key.on_color)}"></label>
           <label>${t.offColor}<input type="color" data-field="off_color" value="${esc(key.off_color)}"></label>
@@ -1991,6 +2136,8 @@ class StreamAssistantPanel extends HTMLElement {
         ${dial ? this._rotateFields(key) : ""}
         ${this._actionFields("short", key.short)}
         ${this._actionFields("long", key.long)}
+        <label class="check"><input type="checkbox" data-role="confirm" ${key.confirm ? "checked" : ""}>${t.confirm}</label>
+        <p class="help">${esc(t.confirmHint)}</p>
       </div>
       <div class="form-foot">
         <button class="btn danger" data-role="clear-key">${dial ? t.clearDial : t.clearKey}</button>
@@ -2322,6 +2469,12 @@ class StreamAssistantPanel extends HTMLElement {
       this._createTemplate();
     } else if (role === "import-elgato") {
       this._openImportDialog();
+    } else if (role === "layout-files") {
+      this._openFilesDialog();
+    } else if (role === "exp-current" || role === "exp-all") {
+      this._exportLayout(role === "exp-all");
+    } else if (role === "lay-upload") {
+      this._uploadLayout();
     } else if (role === "imp-upload") {
       this._uploadImport();
     } else if (role === "imp-create") {
@@ -2486,6 +2639,9 @@ class StreamAssistantPanel extends HTMLElement {
       rule[el.dataset.rkey] = el.checked ? null : el.dataset.rkey === "color" ? "#c62828" : "#ffffff";
       this._changed();
       this._renderForm();
+    } else if (el.dataset.role === "confirm") {
+      this._ensureKey(this.selected).confirm = el.checked;
+      this._changed();
     } else if (el.dataset.role === "auto-text") {
       const key = this._ensureKey(this.selected);
       key.text_color = el.checked ? null : "#ffffff";
@@ -2580,7 +2736,7 @@ const STYLE = `
   .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .icon-input { display: flex; align-items: center; gap: 8px; }
-  .color-auto { display: flex; align-items: center; gap: 8px; }
+  .color-auto { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
   .color-auto input[type=color] { flex: 0 0 48px; width: 48px; }
   .form-foot { display: flex; justify-content: flex-end; margin-top: 20px; }
   .header-views { display: flex; align-self: stretch; margin-left: auto; gap: 4px; }
@@ -2644,6 +2800,7 @@ const STYLE = `
   .dlg-body { overflow-y: auto; }
   .imp-profile { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 12px; border: 1px solid var(--divider-color, #e0e0e0); border-radius: 8px; }
   .imp-result h3 { margin: 12px 0 4px; font-size: 14px; }
+  .row-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
   .imp-report { width: 100%; border-collapse: collapse; font-size: 12px; }
   .imp-report td { padding: 4px 6px; border-top: 1px solid var(--divider-color, #e0e0e0); vertical-align: top; overflow-wrap: anywhere; }
   .imp-report td:last-child { color: var(--secondary-text-color); }

@@ -13,6 +13,12 @@ the same version. Versions before 0.8.0b1 were not released.
   state and opens the window or the status page, or quits the bridge. On Windows and
   macOS closing the window keeps the bridge running there; `--minimized` starts it in the
   tray, for starting at login.
+- Export and import of layouts as a file (*Layout files* in the editor): one deck or
+  template, or everything as a backup, with the keys' images inside. An import turns every
+  layout in the file into a new template.
+- Confirmation for sensitive actions: with *Ask for confirmation* a key or dial only arms
+  on the first press, shows *Sure? Press again*, and runs its action on a second press
+  within 3 seconds (garage door, alarm, locks).
 - Entities to control a deck from automations: switches for *Night brightness* and *Fade
   out when idle*, a *Wake* button, and a *Page* select that shows and changes the page on
   the deck.
@@ -27,6 +33,26 @@ the same version. Versions before 0.8.0b1 were not released.
   or make it blink, while an entity (the key's own or another) or one of its attributes is
   or is not a value, or is above or below a number. Set in the editor, up to eight per
   key; the first rule that matches applies.
+- Templates in a key's title and custom text, as in Home Assistant (for example
+  `{{ states('sensor.outside') }} °C`). `entity_id` is the key's own entity. The key is
+  drawn again only when an entity the template reads changes. Title and text may now be
+  up to 255 characters long.
+
+### Fixed
+
+- Editor: the label *automatic* next to the text colour ran over the edge of the form
+  (since 0.10.1).
+
+### Fixed
+
+- Editor: after switching to another deck the preview could keep showing the keys of the
+  deck before, when its preview failed. A failed preview now says why.
+
+### Fixed
+
+- Bridge: the firmware of the Stream Deck 15 Module showed as "v". The version is now found
+  where the deck puts it; a deck whose version cannot be read shows none and the bridge
+  logs the raw report.
 
 ## [0.10.1] - 2026-11-29
 
