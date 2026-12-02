@@ -115,6 +115,7 @@ const T = {
     noEntity: "Keine Entity",
     choose: "Wählen",
     remove: "Entfernen",
+    previewFailed: "Vorschau nicht möglich: {error}",
     sectionRules: "Bedingter Stil",
     rulesHelp: "Ändert das Aussehen, solange eine Bedingung zutrifft, z. B. rot bei offenem Fenster oder ab 25 °C. Die erste zutreffende Regel gilt. «über» und «unter» vergleichen Zahlen.",
     rule: "Regel {n}",
@@ -362,6 +363,7 @@ const T = {
     noEntity: "No entity",
     choose: "Choose",
     remove: "Remove",
+    previewFailed: "Preview not possible: {error}",
     sectionRules: "Conditional style",
     rulesHelp: "Changes the look while a condition holds, e.g. red while a window is open or from 25 °C. The first rule that matches applies. “above” and “below” compare numbers.",
     rule: "Rule {n}",
@@ -703,6 +705,9 @@ class StreamAssistantPanel extends HTMLElement {
     this.selected = null;
     this.dirty = false;
     this.message = "";
+    this.images = [];
+    this.dialImages = [];
+    this.previewError = "";
     if (this.view === "info" && !this.isTemplate) {
       await this._showView("info");
       return;
@@ -761,18 +766,33 @@ class StreamAssistantPanel extends HTMLElement {
 
   async _preview() {
     if (!this.entryId || !this.info?.model || !this.page) return;
+    // An answer for another deck, template or page must not paint over this one
+    const request = (this._previewRequest = (this._previewRequest || 0) + 1);
+    const target = `${this.targetKind}:${this.entryId}:${this.page.id}`;
     try {
       const result = await this._hass.callWS({
         type: "stream_assistant/preview",
         ...this._targetParams,
         page: this._cleanPage(this.page),
       });
+      if (request !== this._previewRequest || target !== `${this.targetKind}:${this.entryId}:${this.page?.id}`) return;
       this.images = result.images;
       this.dialImages = result.dials || [];
+      this.previewError = "";
       this._renderDeck();
-    } catch (_err) {
-      // Typing in progress (e.g. half an entity id): keep the last preview
+    } catch (err) {
+      if (request !== this._previewRequest) return;
+      // Typing in progress (e.g. half an entity id) keeps the last preview; say why it is not updated
+      this.previewError = err.message || String(err);
+      this._renderPreviewError();
     }
+  }
+
+  _renderPreviewError() {
+    const box = this.shadowRoot.getElementById("preview-error");
+    if (!box) return;
+    box.hidden = !this.previewError;
+    box.textContent = this.previewError ? this.t.previewFailed.replace("{error}", this.previewError) : "";
   }
 
   _maybeRefreshForStates() {
@@ -1478,6 +1498,7 @@ class StreamAssistantPanel extends HTMLElement {
           <div class="tabs" id="tabs"></div>
           <div class="card deck-card">
             <div class="deck" id="deck"></div>
+            <p class="warn-text" id="preview-error" hidden></p>
             <p class="hint">${t.hint}</p>
           </div>
         </section>
