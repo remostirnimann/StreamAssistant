@@ -30,6 +30,8 @@ TEMPLATE_CACHE = f"{DOMAIN}_jinja_cache"
 TEMPLATE_CACHE_SIZE = 256
 
 OFFLINE_BG = "#3a3a3a"
+# States of an entity that is not there: rules match them only when they ask for them
+OFFLINE_STATES = (STATE_UNAVAILABLE, STATE_UNKNOWN)
 OFFLINE_FG = "#9aa3ad"
 NAV_BG = "#3a3a3a"
 CONFIRM_BG = "#f9a825"
@@ -341,19 +343,31 @@ def _number(value: Any) -> float | None:
 
 
 def rule_matches(hass: HomeAssistant, rule: dict[str, Any], own_entity: str | None) -> bool:
-    """Whether a rule's condition holds now; an unavailable or missing entity never matches."""
+    """Whether a rule's condition holds now.
+
+    An entity that is unavailable, unknown or missing only matches rules that ask for that
+    state ("is unavailable", "is not unknown"); thresholds and other values never match it.
+    """
     entity_id = rule.get("entity_id") or own_entity
-    state = hass.states.get(entity_id) if entity_id else None
-    if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+    if not entity_id:
         return False
+    state = hass.states.get(entity_id)
+    operator = rule.get("operator", OPERATOR_IS)
+    wanted = str(rule.get("value", ""))
+    offline = state.state if state is not None and state.state in OFFLINE_STATES else None
+    if state is None:
+        offline = STATE_UNAVAILABLE
+    if offline is not None:
+        asked = wanted.strip().casefold()
+        if rule.get("attribute") or operator not in (OPERATOR_IS, OPERATOR_IS_NOT) or asked not in OFFLINE_STATES:
+            return False
+        return (offline == asked) != (operator == OPERATOR_IS_NOT)
     if attribute := rule.get("attribute"):
         if attribute not in state.attributes:
             return False
         current = state.attributes[attribute]
     else:
         current = state.state
-    wanted = str(rule.get("value", ""))
-    operator = rule.get("operator", OPERATOR_IS)
     if operator in (OPERATOR_ABOVE, OPERATOR_BELOW):
         have, limit = _number(current), _number(wanted)
         if have is None or limit is None:
@@ -441,7 +455,7 @@ def key_visual(hass: HomeAssistant, key: dict[str, Any] | None) -> KeyVisual:
             or state.state == STATE_UNAVAILABLE
             or (state.state == STATE_UNKNOWN and state.domain not in NEUTRAL_DOMAINS)
         ):
-            return KeyVisual(
+            offline = KeyVisual(
                 title=title or (state.name if state else key["entity_id"]),
                 subtitle=STATE_LABELS[_lang(hass)]["unavailable"],
                 icon=icon_off or (DOMAIN_ICONS.get(key["entity_id"].split(".")[0])),
@@ -449,6 +463,8 @@ def key_visual(hass: HomeAssistant, key: dict[str, Any] | None) -> KeyVisual:
                 foreground=OFFLINE_FG,
                 font_size=key.get("font_size"),
             )
+            # Rules can give an offline key its own look ("is unavailable": another icon)
+            return apply_rules(hass, key, offline)
         title = title or str(state.attributes.get(ATTR_FRIENDLY_NAME, state.entity_id))
         active = is_active(state)
         icon = (icon_on if active else icon_off) or default_icon(state, active)
