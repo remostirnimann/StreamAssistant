@@ -280,3 +280,73 @@ public sealed class WindowTests
         Assert.InRange(swipe.X2!.Value, 740, 760);
     }
 }
+
+public sealed class TrayTests
+{
+    private static void Click(NativeMenuItem item) => ((INativeMenuItemExporterEventsImplBridge)item).RaiseClicked();
+
+    [AvaloniaFact]
+    public void Menu_opens_the_window_the_status_page_and_quits()
+    {
+        using var app = new DesktopFixture();
+        var shown = 0;
+        var quit = 0;
+        var opened = new List<string>();
+        using var tray = new Tray(app.Bridge.Services, () => shown++, () => quit++, opened.Add);
+
+        Click(tray.OpenItem);
+        Click(tray.StatusItem);
+        Click(tray.QuitItem);
+
+        Assert.Equal((1, 1), (shown, quit));
+        Assert.Equal(["http://localhost:5390/"], opened);
+        Assert.Equal(tray.StatusUrl, opened[0]);
+        Assert.NotNull(tray.Icon.Icon);
+        Assert.Equal(4, tray.Icon.Menu!.Items.Count);
+        Assert.Equal([Texts.Current.TrayOpen, Texts.Current.TrayStatusPage, Texts.Current.TrayQuit],
+            new[] { tray.OpenItem, tray.StatusItem, tray.QuitItem }.Select(i => i.Header));
+    }
+
+    [AvaloniaFact]
+    public void Tooltip_follows_the_connection_state()
+    {
+        using var app = new DesktopFixture();
+        using var tray = new Tray(app.Bridge.Services, () => { }, () => { });
+        var server = app.Bridge.Services.GetRequiredService<BridgeServer>();
+
+        Assert.StartsWith(server.Name, tray.ToolTip);
+        Assert.EndsWith(Texts.Current.NeverPaired, tray.ToolTip);
+
+        // Pairing changes the state; the tooltip follows on the UI thread
+        var pairing = app.Bridge.Services.GetRequiredService<PairingService>();
+        pairing.TryPair(pairing.Code, "Home Assistant", out _);
+        DesktopFixture.Flush();
+        Assert.EndsWith(Texts.Current.NotConnected, tray.ToolTip);
+    }
+
+    [AvaloniaFact]
+    public void Closing_hides_only_when_the_user_closes_with_a_tray()
+    {
+        Assert.True(MainWindow.ShouldHide(true, WindowCloseReason.WindowClosing, programmatic: false));
+        Assert.False(MainWindow.ShouldHide(false, WindowCloseReason.WindowClosing, programmatic: false));
+        Assert.False(MainWindow.ShouldHide(true, WindowCloseReason.WindowClosing, programmatic: true));
+        Assert.False(MainWindow.ShouldHide(true, WindowCloseReason.OSShutdown, programmatic: false));
+
+        using var app = new DesktopFixture();
+        app.Window.HideOnClose = true;
+        app.Window.Hide();
+        Assert.False(app.Window.IsVisible);
+        app.Window.WindowState = WindowState.Minimized;
+        app.Window.ShowFromTray();
+        Assert.True(app.Window.IsVisible);
+        Assert.Equal(WindowState.Normal, app.Window.WindowState);
+        app.Window.ShowFromTray();
+        Assert.True(app.Window.IsVisible);
+
+        // Quitting from the tray closes it for real, although HideOnClose is set
+        var closed = false;
+        app.Window.Closed += (_, _) => closed = true;
+        app.Window.Close();
+        Assert.True(closed);
+    }
+}

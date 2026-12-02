@@ -9,6 +9,10 @@ the same version. Versions before 0.8.0b1 were not released.
 
 ### Added
 
+- Desktop bridge: an icon in the notification area (menu bar on macOS) shows the connection
+  state and opens the window or the status page, or quits the bridge. On Windows and
+  macOS closing the window keeps the bridge running there; `--minimized` starts it in the
+  tray, for starting at login.
 - Export and import of layouts as a file (*Layout files* in the editor): one deck or
   template, or everything as a backup, with the keys' images inside. An import turns every
   layout in the file into a new template.

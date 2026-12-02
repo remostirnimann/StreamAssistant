@@ -75,6 +75,13 @@ shows the command to start it with.
 
 ### Desktop version and manual install
 
+The desktop version puts an **icon in the notification area** (the menu bar on macOS). Its
+tooltip shows whether Home Assistant is connected; its menu opens the window or the
+[status page](#status-page), or quits the bridge. On Windows and macOS **closing the window
+keeps the bridge running** in the tray; quit it from the tray menu. On Linux closing the
+window quits, because not every desktop shows tray icons. Start it with `--minimized` to
+begin in the tray, for example when it starts at login.
+
 The desktop version (with a window and [virtual decks](virtual-panels.md#virtual-decks-in-the-bridge-window))
 and the console version are also available as plain files on the
 [releases page](https://github.com/remostirnimann/StreamAssistant/releases), in the same
@@ -157,6 +164,7 @@ shortcut):
 |---|---|---|
 | `--name "Office PC"` | computer name | Name shown in Home Assistant |
 | `--port 5390` | 5390 | TCP port for Home Assistant and the status page |
+| `--minimized` | off | Desktop version only: start in the tray without a window (Windows, macOS) |
 | `--config-dir <folder>` | see below | Where `bridge.json` is kept. Only one bridge can use a folder at a time |
 | `--usb false` | on | Turns the Stream Deck USB driver off (for example on a computer that only offers virtual decks) |
 | `--mdns false` | on | Turns the network announcement off; add the bridge in Home Assistant by address |
@@ -206,7 +214,7 @@ The installers do this already. For the desktop version:
 
 - **Windows:** press <kbd>Win</kbd>+<kbd>R</kbd>, enter `shell:startup` and put a shortcut
   to `stream-assistant-bridge-desktop.exe` into the folder that opens. Add options to the
-  shortcut's target if needed.
+  shortcut's target if needed, for example `--minimized` to start in the tray.
 - **macOS:** add `stream-assistant-bridge-desktop` in *System Settings → General → Login Items*.
 - **Linux:** most desktops have an *Autostart* setting; add `stream-assistant-bridge-desktop` there.
 
