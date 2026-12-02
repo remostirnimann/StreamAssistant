@@ -244,12 +244,19 @@ public sealed record ElgatoModel(
     public byte[]? ColorReport(int key, byte red, byte green, byte blue) =>
         IsGen1 ? null : [0x03, 0x06, (byte)HidKey(key), red, green, blue];
 
-    /// <summary>Firmware version, read from the deck.</summary>
+    /// <summary>Feature report that holds the firmware version.</summary>
+    public byte FirmwareReport => IsGen1 ? (byte)0x04 : (byte)0x05;
+
+    /// <summary>Firmware version, read from the deck; "" when it cannot be made out.</summary>
     public string ReadFirmware(IHidDevice hid)
     {
         if (!IsGen1)
         {
-            return ReportString(hid.GetFeature(0x05), 6);
+            var report = hid.GetFeature(0x05);
+            var text = ReportString(report, 6);
+            // Not every deck fills the length byte like the MK.2 and XL (the 15 Module answered
+            // just "v"): then take the version wherever it stands in the report
+            return LooksLikeVersion(text) ? text : VersionIn(report);
         }
         if (Family == ElgatoFamily.Mini && TryRead(() => PrintableFrom(hid.GetFeature(0xA1), 5)) is { Length: > 0 } mini)
         {
@@ -438,6 +445,30 @@ public sealed record ElgatoModel(
             end++;
         }
         return start < report.Length ? Encoding.ASCII.GetString(report, start, end - start).Trim() : "";
+    }
+
+    /// <summary>True for text such as "1.01.000" or "v3.00.009": a digit and a dot.</summary>
+    public static bool LooksLikeVersion(string text) => text.Any(char.IsAsciiDigit) && text.Contains('.', StringComparison.Ordinal);
+
+    /// <summary>The longest run of printable ASCII after the report id that looks like a version; "" if none.</summary>
+    public static string VersionIn(byte[] report)
+    {
+        var best = "";
+        var start = 1;
+        while (start < report.Length)
+        {
+            var text = PrintableFrom(report, start);
+            if (LooksLikeVersion(text) && text.Length > best.Length)
+            {
+                best = text;
+            }
+            start += Math.Max(1, text.Length);
+            while (start < report.Length && report[start] is < 0x20 or > 0x7E)
+            {
+                start++;
+            }
+        }
+        return best;
     }
 
     /// <summary>ASCII from <paramref name="start"/>; byte 1 holds the length counted from byte 2.</summary>

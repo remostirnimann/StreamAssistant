@@ -62,6 +62,7 @@
     if (dialog === "template") panel._openTemplateDialog();
     if (dialog === "entity") panel._openEntityPicker("key:entity_id");
     if (dialog === "icon") panel._openIconPicker("key:icon");
+    if (dialog === "files") { panel._openFilesDialog(); panel.shadowRoot.activeElement?.blur(); }
     if (dialog === "import") {
       panel._openImportDialog();
       const step = params.get("step");
