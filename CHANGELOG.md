@@ -5,6 +5,33 @@ All notable changes to Stream Assistant. Format based on
 Home Assistant integration (`manifest.json`); since 0.8.0b1 the bridge is released with
 the same version. Versions before 0.8.0b1 were not released.
 
+## [Unreleased]
+
+## [1.0.0] - 2026-12-06
+
+### Added
+
+- Timer keys count down: while a `timer` entity runs, the second line shows the time left
+  and changes every second; a paused timer shows the time left too.
+- Security policy (`SECURITY.md`): how to report a vulnerability privately, and which
+  versions get fixes.
+- Dependabot: weekly update pull requests for the bridge's NuGet packages, the test tools
+  and the GitHub Actions.
+
+### Changed
+
+- Docs: sensors and other entities without on/off use the key's "on" colour; an example for
+  colouring a CO₂ sensor by its value with conditional style. The Stream Deck XL on the
+  Network Dock is now listed as tested (user report).
+- Desktop bridge: Avalonia 12.2.1. Test tools (xUnit runner, coverlet, pytest plugin,
+  ruff) and the GitHub Actions of CI and release updated.
+
+### Security
+
+- Bridge simulator page: only shows images the bridge encodes itself (`data:image/…`) and
+  no longer builds HTML from values it receives (reported by CodeQL; the page is only
+  reachable on the bridge's own computer).
+
 ## [1.0.0b2] - 2026-12-02
 
 ### Fixed

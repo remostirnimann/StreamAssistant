@@ -1,0 +1,42 @@
+# Weekly update pull requests into develop. Security updates come on their own
+# (Dependabot security updates are turned on in the repository settings).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: nuget
+    directories:
+      - /bridge/src/*
+      - /bridge/tests/*
+      - /bridge/installer
+    target-branch: develop
+    schedule:
+      interval: weekly
+    ignore:
+      # Pinned on purpose: Avalonia.Headless.XUnit needs xUnit v3 3.2.2, and the coverage
+      # extension must match that test platform (see CLAUDE.md)
+      - dependency-name: xunit.v3
+      - dependency-name: Microsoft.Testing.Extensions.CodeCoverage
+    groups:
+      avalonia:
+        patterns: ["Avalonia*"]
+      microsoft:
+        patterns: ["Microsoft.*"]
+      wix:
+        patterns: ["WixToolset.*"]
+
+  - package-ecosystem: pip
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    groups:
+      test-tools:
+        patterns: ["*"]
