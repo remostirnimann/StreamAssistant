@@ -33,6 +33,8 @@ class KeyVisual:
     level: float | None = None
     # The deck alternates this visual with a dimmed one (see display.blink_dimmed)
     blink: bool = False
+    # The second line counts down (running timer): the deck draws the key again every second
+    ticking: bool = False
 
 
 @cache

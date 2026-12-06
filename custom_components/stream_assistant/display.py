@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import dataclasses
+from datetime import timedelta
 import logging
+import math
 from typing import Any
 
 from homeassistant.const import ATTR_FRIENDLY_NAME, ATTR_UNIT_OF_MEASUREMENT, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import TemplateError
 from homeassistant.helpers.template import Template, is_template_string
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .layout import (
@@ -125,6 +128,7 @@ DOMAIN_ICONS = {
     "vacuum": "robot-vacuum",
     "weather": "weather-partly-cloudy",
     "person": "account",
+    "timer": "timer-outline",
 }
 
 STATE_LABELS = {
@@ -139,6 +143,7 @@ STATE_LABELS = {
         "unlocked": "Offen",
         "playing": "Spielt",
         "paused": "Pausiert",
+        "active": "Läuft",
         "idle": "Bereit",
         "standby": "Standby",
         "home": "Zuhause",
@@ -162,6 +167,7 @@ STATE_LABELS = {
         "unlocked": "Unlocked",
         "playing": "Playing",
         "paused": "Paused",
+        "active": "Active",
         "idle": "Idle",
         "standby": "Standby",
         "home": "Home",
@@ -224,12 +230,56 @@ def is_active(state: State) -> bool:
     return state.state in ON_STATES
 
 
+def counts_down(state: State | None) -> bool:
+    """Whether the entity is a running timer: its remaining time changes every second."""
+    return state is not None and state.domain == "timer" and state.state == "active"
+
+
+def _parse_duration(value: Any) -> timedelta | None:
+    """A timer's "H:MM:SS" (or "D day(s), H:MM:SS") remaining time."""
+    if not isinstance(value, str):
+        return None
+    days = 0
+    if "," in value:
+        day_part, value = value.split(",", 1)
+        try:
+            days = int(day_part.split()[0])
+        except (ValueError, IndexError):
+            return None
+    try:
+        hours, minutes, seconds = (float(part) for part in value.strip().split(":"))
+    except ValueError:
+        return None
+    return timedelta(days=days, hours=hours, minutes=minutes, seconds=seconds)
+
+
+def timer_remaining(state: State) -> timedelta | None:
+    """Time left on an active or paused timer; None when it is idle or says nothing."""
+    if state.state == "active" and (finishes := dt_util.parse_datetime(str(state.attributes.get("finishes_at")))):
+        return max(timedelta(0), finishes - dt_util.utcnow())
+    if state.state in ("active", "paused"):
+        return _parse_duration(state.attributes.get("remaining"))
+    return None
+
+
+def format_countdown(left: timedelta) -> str:
+    """Remaining time as m:ss, or h:mm:ss from an hour; whole seconds rounded up."""
+    seconds = math.ceil(left.total_seconds())
+    hours, rest = divmod(seconds, 3600)
+    minutes, seconds = divmod(rest, 60)
+    return f"{hours}:{minutes:02d}:{seconds:02d}" if hours else f"{minutes}:{seconds:02d}"
+
+
 def format_state(hass: HomeAssistant, state: State) -> str:
     """Short, human readable state for the second line."""
     labels = STATE_LABELS[_lang(hass)]
     value = state.state
     text = labels.get(value, value)
     attrs = state.attributes
+
+    if state.domain == "timer" and (left := timer_remaining(state)) is not None:
+        shown = format_countdown(left)
+        return shown if value == "active" else f"{text} · {shown}"
 
     if state.domain == "light" and value == "on" and attrs.get("brightness") is not None:
         return f"{text} · {round(attrs['brightness'] / 255 * 100)} %"
@@ -472,10 +522,12 @@ def key_visual(hass: HomeAssistant, key: dict[str, Any] | None) -> KeyVisual:
         active = True
 
     second = key.get("second_line", SECOND_LINE_STATE)
+    ticking = False
     if second == SECOND_LINE_TEXT:
         subtitle = render_text(hass, key.get("second_text"), key)
     elif second == SECOND_LINE_STATE and state is not None:
         subtitle = format_state(hass, state)
+        ticking = counts_down(state)
     else:
         subtitle = ""
     if second == SECOND_LINE_NONE:
@@ -489,5 +541,6 @@ def key_visual(hass: HomeAssistant, key: dict[str, Any] | None) -> KeyVisual:
         foreground=key.get("text_color"),
         font_size=key.get("font_size"),
         image=key.get("image"),
+        ticking=ticking,
     )
     return apply_rules(hass, key, visual)

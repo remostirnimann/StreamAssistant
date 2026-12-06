@@ -150,6 +150,8 @@ async def async_remove_layout(hass: HomeAssistant, key: str) -> None:
 
 # Half a blink: lit, then dimmed for as long
 BLINK_INTERVAL = timedelta(seconds=0.8)
+# Keys counting down (running timers) are drawn again this often
+TICK_INTERVAL = timedelta(seconds=1)
 
 
 class StreamAssistantDevice:
@@ -235,6 +237,9 @@ class StreamAssistantDevice:
         self._blinking: set[Hashable] = set()
         self._blink_lit = True
         self._blink_timer: CALLBACK_TYPE | None = None
+        # Keys and strip segments counting down, and the timer that draws them again
+        self._ticking: set[Hashable] = set()
+        self._tick_timer: CALLBACK_TYPE | None = None
 
     @property
     def default_title(self) -> str:
@@ -376,6 +381,7 @@ class StreamAssistantDevice:
         self._cancel_timers()
         self._cancel_page_return()
         self._stop_blinking()
+        self._stop_ticking()
         self._untrack_page()
         if self._unsub_template:
             self._unsub_template()
@@ -595,6 +601,7 @@ class StreamAssistantDevice:
         self.current_page = page_id
         self._cancel_timers()
         self._stop_blinking()
+        self._stop_ticking()
         self._track_page_entities()
         self._schedule_repaint()
         async_dispatcher_send(self.hass, signal_state(self.key))
@@ -719,6 +726,7 @@ class StreamAssistantDevice:
             if index >= self.model.key_count:
                 continue
             visual = self._blink_phase(index, self._visual(index, page_key_visual(self.hass, page, index)))
+            self._track_ticking(index, visual)
             self._wanted[index] = visual
             jpeg = await self._renderer.async_render(self.model, visual, upright=False)
             if self._wanted.get(index) != visual or not self.deck_connected:
@@ -738,6 +746,7 @@ class StreamAssistantDevice:
             visual = self._blink_phase(
                 ("dial", index), self._visual(("dial", index), page_dial_visual(self.hass, page, index))
             )
+            self._track_ticking(("dial", index), visual)
             self._wanted[("dial", index)] = visual
             jpeg = await self._renderer.async_render_segment(self.model, visual)
             if self._wanted.get(("dial", index)) != visual or not self.deck_connected:
@@ -798,6 +807,31 @@ class StreamAssistantDevice:
         self._blink_lit = not self._blink_lit
         keys = [slot for slot in self._blinking if isinstance(slot, int)]
         dials = [slot[1] for slot in self._blinking if isinstance(slot, tuple)]
+        self._schedule_repaint(keys, dials)
+
+    @callback
+    def _track_ticking(self, slot: Hashable, visual: KeyVisual) -> None:
+        """Remember which keys count down; the tick timer runs only while there are some."""
+        if visual.ticking:
+            self._ticking.add(slot)
+            if self._tick_timer is None:
+                self._tick_timer = async_track_time_interval(self.hass, self._on_tick, TICK_INTERVAL)
+        else:
+            self._ticking.discard(slot)
+            if not self._ticking:
+                self._stop_ticking()
+
+    @callback
+    def _stop_ticking(self) -> None:
+        if self._tick_timer is not None:
+            self._tick_timer()
+            self._tick_timer = None
+        self._ticking.clear()
+
+    @callback
+    def _on_tick(self, _now: Any) -> None:
+        keys = [slot for slot in self._ticking if isinstance(slot, int)]
+        dials = [slot[1] for slot in self._ticking if isinstance(slot, tuple)]
         self._schedule_repaint(keys, dials)
 
     def _neighbour_page(self, step: int) -> str | None:
@@ -889,6 +923,7 @@ class StreamAssistantDevice:
     def _on_deck_disconnected(self) -> None:
         self._cancel_timers()
         self._stop_blinking()
+        self._stop_ticking()
         self._swallowed.clear()
         self.deck_connected_since = None
         async_dispatcher_send(self.hass, signal_state(self.key))

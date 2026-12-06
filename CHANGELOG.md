@@ -9,10 +9,18 @@ the same version. Versions before 0.8.0b1 were not released.
 
 ### Added
 
+- Timer keys count down: while a `timer` entity runs, the second line shows the time left
+  and changes every second; a paused timer shows the time left too.
 - Security policy (`SECURITY.md`): how to report a vulnerability privately, and which
   versions get fixes.
 - Dependabot: weekly update pull requests for the bridge's NuGet packages, the test tools
   and the GitHub Actions.
+
+### Changed
+
+- Docs: sensors and other entities without on/off use the key's "on" colour; an example for
+  colouring a CO₂ sensor by its value with conditional style. The Stream Deck XL on the
+  Network Dock is now listed as tested (user report).
 
 ### Security
 
