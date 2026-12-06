@@ -25,7 +25,7 @@ jobs:
       numeric: ${{ steps.info.outputs.numeric }}
       prerelease: ${{ steps.info.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Version and changelog
         id: info
         run: python3 scripts/release_info.py >> "$GITHUB_OUTPUT"
@@ -41,13 +41,13 @@ jobs:
     needs: prepare
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Zip (HACS downloads this file, see hacs.json)
         run: |
           mkdir -p out
           cd custom_components/stream_assistant
           zip -r -X ../../out/stream_assistant.zip . -x '__pycache__/*' '*.pyc'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: integration
           path: out/
@@ -73,8 +73,8 @@ jobs:
           - { name: stream-assistant-bridge-desktop, project: StreamAssistant.Bridge.Desktop, rid: osx-x64 }
           - { name: stream-assistant-bridge-desktop, project: StreamAssistant.Bridge.Desktop, rid: osx-arm64 }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.x"
       - name: Publish
@@ -95,7 +95,7 @@ jobs:
           else
             tar -czf "out/$base.tar.gz" -C publish .
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}-${{ matrix.rid }}
           path: out/
@@ -105,8 +105,8 @@ jobs:
     needs: prepare
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.x"
       - name: Publish
@@ -123,7 +123,7 @@ jobs:
           mkdir -p out
           # The name the bridge's self-update looks for (SelfInstaller.AssetName)
           cp msi/stream-assistant-bridge-win-x64.msi "out/stream-assistant-bridge-${{ needs.prepare.outputs.version }}-win-x64.msi"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: stream-assistant-bridge-msi
           path: out/
@@ -133,8 +133,8 @@ jobs:
     needs: [prepare, integration, bridge, msi]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
