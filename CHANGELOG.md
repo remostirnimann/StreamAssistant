@@ -5,6 +5,15 @@ All notable changes to Stream Assistant. Format based on
 Home Assistant integration (`manifest.json`); since 0.8.0b1 the bridge is released with
 the same version. Versions before 0.8.0b1 were not released.
 
+## [Unreleased]
+
+### Added
+
+- Security policy (`SECURITY.md`): how to report a vulnerability privately, and which
+  versions get fixes.
+- Dependabot: weekly update pull requests for the bridge's NuGet packages, the test tools
+  and the GitHub Actions.
+
 ## [1.0.0b2] - 2026-12-02
 
 ### Fixed
