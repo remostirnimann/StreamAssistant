@@ -44,7 +44,13 @@ the key briefly before dragging it. Nothing is stored until you save.
 
 - **Entity:** the key follows it: the colour shows on/off, the second line its state, and
   the icon changes with it (open/closed, on/off …). Without an entity the key always uses
-  its "on" colour.
+  its "on" colour. Entities without an on/off meaning (sensors, numbers, selects, scenes,
+  buttons …) use the "on" colour too; use *conditional style* (below) to
+  colour them by their value.
+- **Timers:** a key with a `timer` entity counts down: while the timer runs, the second line
+  shows the time left (`4:59`, `1:00:05` from an hour) and changes every second; a paused
+  timer shows *Paused · 0:42*. To show how long a light stays on after motion, let the
+  automation start a timer and put the timer on a key.
 
 **Appearance**
 
@@ -81,6 +87,12 @@ keeps the key's own) and can make the key blink. Up to eight rules per key; the 
 matches applies, so put the most important one first. An entity that is unavailable or
 unknown only matches a rule that asks for it, such as *is* `unavailable`: that way an
 offline key can show its own icon, while thresholds never fire on a missing value. Dials use rules for their touch strip segment the same way.
+
+Example, a CO₂ sensor that is green below 1000 ppm and red above: set the key's colour
+*when on* to green (sensors always use it) and add one rule *above* `1000` with a red
+background. A second rule *above* `1500` placed first could make the key blink as well.
+For text that follows other entities, use a template (above) in the title or the second
+line.
 
 ![Two rules: red and blinking while the window is open, blue below 18 °C](images/editor-rules.png)
 

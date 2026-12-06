@@ -22,7 +22,7 @@ device.
 |---|---|---|---|---|
 | Stream Deck MK.2 (also *Scissor* keys) | 15 (5×3), 72 px | – | ✅ Tested (dock firmware 1.01.013) | 🧪 Untested |
 | Stream Deck Original v2 | 15 (5×3), 72 px | – | 🧪 Untested | 🧪 Untested |
-| Stream Deck XL (both versions) | 32 (8×4), 96 px | – | 🧪 Untested | 🧪 Untested |
+| Stream Deck XL (both versions) | 32 (8×4), 96 px | – | ✅ Tested (user report) | 🧪 Untested |
 | Stream Deck + | 8 (4×2), 120 px | 4 dials, touch strip 800×100 | 📋 Planned | 🧪 Untested |
 | Stream Deck Neo | 8 (4×2), 96 px | 2 lit page buttons, info screen 248×58 | 📋 Planned | 🧪 Untested |
 | Stream Deck Studio | 32 (16×2), 144×112 px | 2 dials with LED rings, NFC reader | 📋 Planned (also has its own network port) | 🧪 Untested |
