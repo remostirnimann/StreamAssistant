@@ -14,6 +14,12 @@ the same version. Versions before 0.8.0b1 were not released.
 - Dependabot: weekly update pull requests for the bridge's NuGet packages, the test tools
   and the GitHub Actions.
 
+### Security
+
+- Bridge simulator page: only shows images the bridge encodes itself (`data:image/…`) and
+  no longer builds HTML from values it receives (reported by CodeQL; the page is only
+  reachable on the bridge's own computer).
+
 ## [1.0.0b2] - 2026-12-02
 
 ### Fixed

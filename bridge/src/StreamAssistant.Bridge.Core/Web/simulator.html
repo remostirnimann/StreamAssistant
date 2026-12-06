@@ -48,6 +48,12 @@
   const decks = new Map();
   let socket;
 
+  // Only images the bridge encodes itself: anything else from the socket is not shown
+  const IMAGE_SRC = /^data:image\/(png|jpeg|bmp|gif|webp);base64,[A-Za-z0-9+/]*={0,2}$/;
+  function imageSrc(value) {
+    return typeof value === "string" && IMAGE_SRC.test(value) ? value : "";
+  }
+
   function connect() {
     socket = new WebSocket(`ws://${location.host}/sim/ws`);
     socket.onopen = () => (document.getElementById("state").textContent = "");
@@ -86,7 +92,8 @@
       decks.set(d.id, card);
     }
     card.innerHTML = `<div class="head"><strong></strong><span class="muted"></span><button class="plug"></button></div>
-      <div class="deck" style="--cols:${d.cols}"></div>`;
+      <div class="deck"></div>`;
+    card.querySelector(".deck").style.setProperty("--cols", String(Number(d.cols) || 1));
     card.querySelector("strong").textContent = d.name;
     card.querySelector(".muted").textContent = `${d.id} · ${d.cols} × ${d.rows}${d.dials ? ` + ${d.dials} dials` : ""} · ${d.plugged ? `brightness ${d.brightness} %` : "unplugged"}`;
     const plug = card.querySelector(".plug");
@@ -151,8 +158,14 @@
     if (d.screen) {
       const screen = document.createElement("div");
       screen.className = "screen";
-      screen.style.aspectRatio = `${d.screen.width} / ${d.screen.height}`;
-      if (d.screen.src) screen.innerHTML = `<img alt="" src="${d.screen.src}">`;
+      screen.style.aspectRatio = `${Number(d.screen.width)} / ${Number(d.screen.height)}`;
+      const src = imageSrc(d.screen.src);
+      if (src) {
+        const img = document.createElement("img");
+        img.alt = "";
+        img.src = src;
+        screen.append(img);
+      }
       row.append(screen);
     }
     for (let i = 1; i < d.buttons.length; i += 1) row.append(button(i));
@@ -177,7 +190,7 @@
     strip.className = "strip";
     strip.dataset.width = d.touch.width;
     strip.dataset.height = d.touch.height;
-    strip.style.aspectRatio = `${d.touch.width} / ${d.touch.height}`;
+    strip.style.aspectRatio = `${Number(d.touch.width)} / ${Number(d.touch.height)}`;
     deck.append(strip);
     d.touch.images.forEach((image) => addTouchImage(d.id, image));
     let start = null;
@@ -207,8 +220,10 @@
     if (!strip) return;
     const width = Number(strip.dataset.width);
     const height = Number(strip.dataset.height);
+    const src = imageSrc(image.src);
+    if (!src) return;
     const img = document.createElement("img");
-    img.src = image.src;
+    img.src = src;
     Object.assign(img.style, {
       left: `${(image.x / width) * 100}%`,
       top: `${(image.y / height) * 100}%`,
@@ -266,8 +281,9 @@
     const key = decks.get(device)?.querySelector(`.key[data-key="${index}"]`);
     if (!key) return;
     const img = key.querySelector("img");
-    if (content?.image) {
-      img.src = content.image;
+    const src = imageSrc(content?.image);
+    if (src) {
+      img.src = src;
       img.hidden = false;
       key.style.background = "";
     } else {
