@@ -7,6 +7,8 @@ the same version. Versions before 0.8.0b1 were not released.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-06
+
 ### Added
 
 - Timer keys count down: while a `timer` entity runs, the second line shows the time left
@@ -21,6 +23,8 @@ the same version. Versions before 0.8.0b1 were not released.
 - Docs: sensors and other entities without on/off use the key's "on" colour; an example for
   colouring a CO₂ sensor by its value with conditional style. The Stream Deck XL on the
   Network Dock is now listed as tested (user report).
+- Desktop bridge: Avalonia 12.2.1. Test tools (xUnit runner, coverlet, pytest plugin,
+  ruff) and the GitHub Actions of CI and release updated.
 
 ### Security
 
