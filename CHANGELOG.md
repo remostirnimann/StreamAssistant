@@ -20,6 +20,10 @@ the same version. Versions before 0.8.0b1 were not released.
   into the data as JSON. On a key with an entity it starts with that entity and an action
   that fits it.
 
+### Changed
+
+- Bridge: Avalonia 12.2.2 and the .NET 10.0.16 hosting packages.
+
 ## [1.0.0] - 2026-12-06
 
 ### Added

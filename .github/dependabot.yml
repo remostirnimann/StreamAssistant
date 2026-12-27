@@ -24,6 +24,11 @@ updates:
       # extension must match that test platform (see CLAUDE.md)
       - dependency-name: xunit.v3
       - dependency-name: Microsoft.Testing.Extensions.CodeCoverage
+      # These follow the .NET version the bridge is built for (10)
+      - dependency-name: Microsoft.Extensions.Hosting.*
+        update-types: ["version-update:semver-major"]
+      - dependency-name: Microsoft.AspNetCore.*
+        update-types: ["version-update:semver-major"]
     groups:
       avalonia:
         patterns: ["Avalonia*"]
@@ -37,6 +42,9 @@ updates:
     target-branch: develop
     schedule:
       interval: weekly
+    ignore:
+      # Must match the pin of the Home Assistant version under test
+      - dependency-name: habluetooth
     groups:
       test-tools:
         patterns: ["*"]
