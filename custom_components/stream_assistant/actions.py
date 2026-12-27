@@ -6,7 +6,15 @@ from dataclasses import dataclass
 import logging
 from typing import Any
 
-from homeassistant.const import ATTR_ENTITY_ID, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.components.media_player import MediaPlayerEntityFeature
+from homeassistant.const import (
+    ATTR_ENTITY_ID,
+    ATTR_SUPPORTED_FEATURES,
+    STATE_OFF,
+    STATE_STANDBY,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+)
 from homeassistant.core import Context, HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 import voluptuous as vol
@@ -27,7 +35,6 @@ DEFAULT_SERVICES: dict[str, str] = {
     "climate": "toggle",
     "cover": "toggle",
     "valve": "toggle",
-    "media_player": "media_play_pause",
     "scene": "turn_on",
     "script": "turn_on",
     "button": "press",
@@ -35,6 +42,26 @@ DEFAULT_SERVICES: dict[str, str] = {
     "automation": "trigger",
     "vacuum": "start",
 }
+
+
+# Home Assistant silently skips a player that lacks one of these
+PLAY_PAUSE = MediaPlayerEntityFeature.PLAY | MediaPlayerEntityFeature.PAUSE
+POWER = MediaPlayerEntityFeature.TURN_ON | MediaPlayerEntityFeature.TURN_OFF
+
+
+def _media_player_service(state: State | None) -> str:
+    """Turn on a player that is off; play/pause if it can, else turn it off.
+
+    Receivers only offer play/pause for some inputs, and never do anything with it while off.
+    """
+    if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+        return "media_play_pause"
+    features = int(state.attributes.get(ATTR_SUPPORTED_FEATURES) or 0)
+    if state.state in (STATE_OFF, STATE_STANDBY):
+        return "turn_on" if features & MediaPlayerEntityFeature.TURN_ON else "media_play_pause"
+    if features & PLAY_PAUSE != PLAY_PAUSE and features & POWER == POWER:
+        return "turn_off"
+    return "media_play_pause"
 
 
 def _default_call(hass: HomeAssistant, entity_id: str) -> tuple[str, str]:
@@ -45,6 +72,8 @@ def _default_call(hass: HomeAssistant, entity_id: str) -> tuple[str, str]:
     if domain == "vacuum":
         state = hass.states.get(entity_id)
         return domain, "return_to_base" if state and state.state == "cleaning" else "start"
+    if domain == "media_player":
+        return domain, _media_player_service(hass.states.get(entity_id))
     if service := DEFAULT_SERVICES.get(domain):
         return domain, service
     return "homeassistant", "toggle"

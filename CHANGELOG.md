@@ -7,6 +7,19 @@ the same version. Versions before 0.8.0b1 were not released.
 
 ## [Unreleased]
 
+### Fixed
+
+- Media players did nothing with the *Automatic* action while they were off, or without
+  play/pause (such as a Denon receiver on an HDMI input). *Automatic* now turns on a player
+  that is off and turns off one that cannot play/pause; others play/pause as before
+  ([#73](https://github.com/remostirnimann/StreamAssistant/issues/73)).
+
+### Added
+
+- *Call action* in the key editor has a field for the target entity, which had to be written
+  into the data as JSON. On a key with an entity it starts with that entity and an action
+  that fits it.
+
 ## [1.0.0] - 2026-12-06
 
 ### Added
