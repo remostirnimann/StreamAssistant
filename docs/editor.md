@@ -101,10 +101,10 @@ line.
 | Action | What it does |
 |---|---|
 | None | Nothing (the key's events still fire) |
-| Automatic | The obvious thing for the entity: toggle lights, switches, fans, covers; play/pause media; run scenes and scripts; press buttons; lock/unlock; start/return a vacuum; trigger an automation … The editor shows what it runs |
+| Automatic | The obvious thing for the entity: toggle lights, switches, fans, covers; turn on a media player that is off, else play/pause it (or turn it off, if it has no play/pause, such as a receiver on an HDMI input); run scenes and scripts; press buttons; lock/unlock; start/return a vacuum; trigger an automation … The editor shows what it runs |
 | Open folder / page | Shows another page |
 | Back | Back to the page above |
-| Call action | Any Home Assistant action, e.g. `light.turn_on`, with data as JSON, e.g. `{"entity_id": "light.kitchen", "brightness_pct": 40}` |
+| Call action | Any Home Assistant action, e.g. `light.turn_on`, with a target entity and data as JSON, e.g. `{"brightness_pct": 40}`. To always switch a media player on and off, use `media_player.toggle` |
 
 When a key has no long-press action, its short press runs **as the key goes down**, which
 feels instant. With a long-press action, the short press runs on release before 0.5 s.

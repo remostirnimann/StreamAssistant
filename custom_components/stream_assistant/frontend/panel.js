@@ -99,6 +99,8 @@ const T = {
     aCall: "Aktion aufrufen",
     targetEntity: "Entity",
     targetEntityHint: "Leer = Entity von oben",
+    callTarget: "Ziel-Entity",
+    callTargetHint: "Keine (die meisten Aktionen brauchen eine)",
     page: "Seite",
     actionName: "Aktion",
     actionData: "Daten (JSON)",
@@ -367,6 +369,8 @@ const T = {
     aCall: "Call action",
     targetEntity: "Entity",
     targetEntityHint: "Empty = entity from above",
+    callTarget: "Target entity",
+    callTargetHint: "None (most actions need one)",
     page: "Page",
     actionName: "Action",
     actionData: "Data (JSON)",
@@ -618,14 +622,31 @@ const ICON_SUGGESTIONS = {
 const DEFAULT_SERVICES = {
   light: "toggle", switch: "toggle", fan: "toggle", input_boolean: "toggle", group: "toggle",
   siren: "toggle", humidifier: "toggle", climate: "toggle", cover: "toggle", valve: "toggle",
-  media_player: "media_play_pause", scene: "turn_on", script: "turn_on", button: "press",
+  scene: "turn_on", script: "turn_on", button: "press",
   input_button: "press", automation: "trigger", vacuum: "start",
+};
+const mediaPlayerService = (state) => {
+  if (!state || ["unavailable", "unknown"].includes(state.state)) return "media_play_pause";
+  const features = state.attributes.supported_features || 0;
+  const has = (bits) => (features & bits) === bits;
+  if (["off", "standby"].includes(state.state)) return has(128) ? "turn_on" : "media_play_pause"; // TURN_ON
+  // Neither PLAY | PAUSE, but TURN_ON | TURN_OFF
+  return !has(16384 | 1) && has(128 | 256) ? "turn_off" : "media_play_pause";
 };
 const defaultService = (entityId, state) => {
   const domain = entityId.split(".")[0];
   if (domain === "lock") return `lock.${state?.state === "locked" ? "unlock" : "lock"}`;
   if (domain === "vacuum") return `vacuum.${state?.state === "cleaning" ? "return_to_base" : "start"}`;
+  if (domain === "media_player") return `media_player.${mediaPlayerService(state)}`;
   return DEFAULT_SERVICES[domain] ? `${domain}.${DEFAULT_SERVICES[domain]}` : "homeassistant.toggle";
+};
+
+// What "call action" starts with on a key with an entity: something that works, to be changed
+const callPreset = (entityId) => {
+  if (!entityId) return { type: "action" };
+  const domain = entityId.split(".")[0];
+  const service = domain === "media_player" ? "toggle" : DEFAULT_SERVICES[domain];
+  return { type: "action", action: service ? `${domain}.${service}` : "", data: {}, target: { entity_id: entityId } };
 };
 
 const esc = (value) =>
@@ -2006,6 +2027,15 @@ class StreamAssistantPanel extends HTMLElement {
       <div class="knobs" style="--dials:${model.dials}">${knobs.join("")}</div>`;
   }
 
+  // Imported or hand-written actions can also target lists, areas or devices, or name the
+  // entity in the data: shown as text until an entity is picked
+  _callTargetField(slot, action) {
+    const target = action.target || {};
+    if (typeof target.entity_id === "string") return this._entityField(`${slot}:target`, target.entity_id, "");
+    const other = [...Object.values(target), action.data?.entity_id].flat().filter(Boolean).join(", ");
+    return this._entityField(`${slot}:target`, null, other || this.t.callTargetHint);
+  }
+
   _actionFields(slot, action) {
     const t = this.t;
     const dial = isDial(this.selected);
@@ -2038,7 +2068,8 @@ class StreamAssistantPanel extends HTMLElement {
       extra = `<label>${t.page}<select data-slot="${slot}" data-afield="page"><option value=""></option>${pages}</select></label>`;
     } else if (action.type === "action") {
       extra = `<label>${t.actionName}<input list="sa-services" data-slot="${slot}" data-afield="action" value="${esc(action.action || "")}" placeholder="light.turn_on"></label>
-        <label>${t.actionData}<textarea rows="3" data-slot="${slot}" data-afield="data" placeholder='{"entity_id": "light.kueche"}'>${esc(JSON.stringify(action.data || {}, null, 0) === "{}" ? "" : JSON.stringify(action.data))}</textarea></label>`;
+        <div class="field"><span class="field-label">${t.callTarget}</span>${this._callTargetField(slot, action)}</div>
+        <label>${t.actionData}<textarea rows="3" data-slot="${slot}" data-afield="data" placeholder='{"brightness_pct": 40}'>${esc(JSON.stringify(action.data || {}, null, 0) === "{}" ? "" : JSON.stringify(action.data))}</textarea></label>`;
     }
     return `<div class="field"><span class="field-label">${labels[slot]}</span>
       <div class="action-row">
@@ -2234,6 +2265,7 @@ class StreamAssistantPanel extends HTMLElement {
     const key = this._key(this.selected) || DEFAULT_KEY();
     const rule = /^rule(\d+)$/.exec(scope);
     if (rule) return key.rules?.[Number(rule[1])]?.[field];
+    if (field === "target") return key[scope]?.target?.entity_id;
     return scope === "key" ? key[field] : key[scope]?.[field];
   }
 
@@ -2243,6 +2275,7 @@ class StreamAssistantPanel extends HTMLElement {
     const rule = /^rule(\d+)$/.exec(scope);
     if (rule) key.rules[Number(rule[1])][field] = value || null;
     else if (scope === "key") key[field] = value || null;
+    else if (field === "target") key[scope].target = value ? { entity_id: value } : {};
     else key[scope][field] = value || null;
     // A new key with an entity should do the obvious thing right away
     if (scope === "key" && field === "entity_id" && value && key.short.type === "none") {
@@ -2673,7 +2706,7 @@ class StreamAssistantPanel extends HTMLElement {
     } else if (el.dataset.slot && (el.dataset.afield === "type" || el.dataset.afield === "page")) {
       const key = this._ensureKey(this.selected);
       if (el.dataset.afield === "type") {
-        key[el.dataset.slot] = { type: el.value };
+        key[el.dataset.slot] = el.value === "action" ? callPreset(key.entity_id) : { type: el.value };
         delete this._jsonErrors[el.dataset.slot];
       } else {
         key[el.dataset.slot].page = el.value;
