@@ -5,7 +5,7 @@ from __future__ import annotations
 from homeassistant.const import Platform
 
 DOMAIN = "stream_assistant"
-VERSION = "1.0.0"
+VERSION = "1.0.1b1"
 PANEL_URL = "stream-assistant"
 
 PLATFORMS: list[Platform] = [
