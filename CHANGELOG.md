@@ -5,6 +5,20 @@ All notable changes to Stream Assistant. Format based on
 Home Assistant integration (`manifest.json`); since 0.8.0b1 the bridge is released with
 the same version. Versions before 0.8.0b1 were not released.
 
+## [Unreleased]
+
+### Added
+
+- Pictures on keys and on the touch strip: camera images (with a refresh interval per key),
+  the album art of media players, people, `image` entities and other entities with a
+  picture. Rules draw a frame and an icon on top. Cameras are only asked while the key can
+  be seen.
+
+### Fixed
+
+- The *Stream Assistant panel* card kept loading in the card picker, and could be missing on
+  dashboards, when the browser loaded it before Home Assistant itself had started.
+
 ## [1.0.1b1] - 2026-12-27
 
 ### Fixed

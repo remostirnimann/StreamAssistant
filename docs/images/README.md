@@ -9,6 +9,7 @@ Home Assistant or with real hardware.
 | File | Shows | Used in | Made with |
 |---|---|---|---|
 | `keys-gallery.png` | 15 typical keys as Home Assistant draws them | [README](../README.md) | renderer |
+| `keys-pictures.png` | Keys with pictures: camera, a rule's frame and icon, album art, person | [editor](../editor.md#pictures-on-keys) | `scripts/docs_pictures.py` |
 | `touch-strip.png` | Stream Deck + touch strip with four dials' entities and level bars | [editor](../editor.md#dials-and-touch-strip) | renderer |
 | `neo-screen.png` | Stream Deck Neo info screen with the page name | [editor](../editor.md#page-buttons-and-screen-stream-deck-neo) | renderer |
 | `editor-keys.png` | Key editor, MK.2 with a key selected | [editor](../editor.md) | editor test page |
@@ -37,13 +38,15 @@ Home Assistant or with real hardware.
 | `bridge_icon.svg` | The bridge's icon (the keys with a badge of two arrows); as `bridge/assets/bridge.ico` and `bridge.png` for the programs, the windows and the installer | - | `scripts/make_brand.py` |
 | `sim-studio.png` | Simulated Stream Deck Studio with LED rings and NFC field | [devices](../devices.md) | headless browser |
 | `sim-pedal.png` | Simulated Stream Deck Pedal | [devices](../devices.md) | headless browser |
-| `ha-hacs-search.png` | HACS search with Stream Assistant found, before *Download* | [installation](../installation.md#install-with-hacs-recommended) | test Home Assistant |
 | `ha-add-menu.png` | *Add integration → Stream Assistant*: the menu with Dock / Bridge / Virtual panel / Only plan | [setup](../setup.md) | test Home Assistant |
 | `ha-discovered.png` | *Devices & services* with "Discovered: Stream Deck Network Dock" and/or "Stream Assistant Bridge" | [setup](../setup.md#network-dock) | test Home Assistant |
 | `ha-bridge-pairing.png` | The pairing step asking for the 6-digit code | [setup](../setup.md#stream-assistant-bridge) | test Home Assistant |
 | `ha-virtual-panel-form.png` | The virtual panel form (name, columns, rows) | [setup](../setup.md#virtual-panel) | test Home Assistant |
 | `ha-device-page.png` | A deck's device page with its entities (keys, brightness, connection) | [setup](../setup.md#what-you-get-in-home-assistant) | test Home Assistant |
 | `ha-sidebar.png` | The sidebar with the *Stream Assistant* entry | [editor](../editor.md) | test Home Assistant |
+| `ha-card-picker.png` | The settings of the *Stream Assistant panel* card with its preview | [virtual panels](../virtual-panels.md#virtual-panels-in-home-assistant) | demo Home Assistant |
+| `ha-bridge-update.png` | The bridge update offered in Home Assistant | [bridge](../bridge.md#updates) | demo Home Assistant, bridge one version behind |
+| `ha-automation-event.png` | Automation editor: state trigger on a key's event entity | [automations](../automations.md) | demo Home Assistant |
 
 ## Still to take
 
@@ -57,10 +60,8 @@ light theme, about 1280 px wide; crop to the dialog.
 
 | File | Shows | For | Notes |
 |---|---|---|---|
-| `ha-card-picker.png` | 📷 Dashboard *Add card* with the *Stream Assistant panel* card and its editor (after the next update: before 0.9 the card's text followed the browser language) | [virtual panels](../virtual-panels.md#virtual-panels-in-home-assistant) | |
-| `ha-bridge-update.png` | 📷 *Settings → Updates* (or the bridge's device page) with the bridge update offered | [bridge](../bridge.md#updates) | Needs a bridge one version behind |
+| `ha-hacs-search.png` | 📷 HACS search with Stream Assistant found, before *Download* | [installation](../installation.md#install-with-hacs-recommended) | Needs a Home Assistant with HACS |
 | `bridge-msi-start-menu.png` | 📷 Windows start menu entry *Stream Assistant Bridge* and the status page with the pairing code | [bridge](../bridge.md#windows) | On a Windows PC with the installer |
-| `ha-automation-event.png` | 📷 Automation editor: state trigger on a key's event entity | [automations](../automations.md) | Optional |
 | `photo-dock-mk2.jpg` | 📷 Photo: Network Dock with a Stream Deck MK.2 showing a layout | [README](../README.md), [devices](../devices.md) | Daylight, no reflections; about 1600 px wide |
 | `photo-wall-tablet.jpg` | 📷 Photo: a wall tablet showing a virtual panel | [virtual panels](../virtual-panels.md) | Optional |
 | `photo-<model>.jpg` | 📷 Photos of the other models once they are tested | [devices](../devices.md) | When the hardware is available |
@@ -72,6 +73,13 @@ light theme, about 1280 px wide; crop to the dialog.
   bridge's ICO and PNG, from the drawings in the script.
 - **Renderer images** (`keys-gallery.png`, `touch-strip.png`, `neo-screen.png`): drawn with
   `custom_components/stream_assistant/render.py`, using the demo layout of `scripts/docs_demo.py`.
+- **Pictures on keys:** `.venv/Scripts/python.exe scripts/docs_pictures.py` draws the
+  pictures themselves too, so no real photo, cover or face is needed.
+- **Demo Home Assistant:** a separate installation with the `demo` integration, this
+  integration in `custom_components/`, a simulated bridge and a virtual panel. Start it
+  from its own configuration folder: started from this repository, Home Assistant loads the
+  integration from here instead. The demo's cameras and covers show other people's artwork,
+  so keep them out of the images.
 - **Simulator and status page:** start the bridge with
   `dotnet run --project bridge/src/StreamAssistant.Bridge -- --simulate mk2,plus,neo,studio,pedal --usb false --name "Office PC"`,
   run `.venv/Scripts/python.exe scripts/docs_demo.py` (keeps running; it paints the demo

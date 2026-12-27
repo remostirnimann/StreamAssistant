@@ -16,6 +16,8 @@ const DEFAULT_KEY = () => ({
   text_color: null,
   font_size: null,
   image: null,
+  picture: false,
+  picture_interval: 10,
   short: { type: "none" },
   long: { type: "none" },
 });
@@ -27,6 +29,11 @@ const DEFAULT_DIAL = () => ({
   left: { type: "none" },
   right: { type: "none" },
 });
+// Entities that are mostly a picture: shown right away, and pressing them has no obvious action
+const PICTURE_DOMAINS = ["camera", "image", "person"];
+const PICTURE_INTERVALS = [2, 5, 10, 30, 60, 300, 900];
+// While pictures are shown, the preview is asked for again this often
+const PICTURE_PREVIEW_MS = 10000;
 // Entities a dial can adjust directly (actions.py), with the unit of a step
 const ADJUSTABLE = {
   light: "%",
@@ -76,6 +83,11 @@ const T = {
     confirm: "Bestätigung verlangen",
     confirmHint: "Die Aktion läuft erst, wenn die Taste innerhalb von 3 s nochmals gedrückt wird. So lange zeigt sie «Sicher?». Für Garagentor, Alarmanlage, Schlösser.",
     templateHint: "Titel und eigener Text können Templates wie in Home Assistant enthalten, z. B. {{ states('sensor.aussen') }} °C. entity_id ist die Entität der Taste.",
+    picture: "Bild der Entity zeigen",
+    pictureHint: "Kamerabild, Albumcover, Person oder Bild füllt die Taste; der Text steht unten. Ein Leerzeichen als Titel blendet ihn aus.",
+    pictureInterval: "Neues Kamerabild",
+    everySeconds: "alle {n} s",
+    everyMinutes: "alle {n} min",
     icon: "Icon",
     iconHint: "z. B. mdi:lightbulb, leer = passend zur Entity",
     second: "Zweite Zeile",
@@ -346,6 +358,11 @@ const T = {
     confirm: "Ask for confirmation",
     confirmHint: "The action only runs when the key is pressed again within 3 s; until then it shows “Sure?”. For garage doors, alarms, locks.",
     templateHint: "Title and custom text can contain templates as in Home Assistant, e.g. {{ states('sensor.outside') }} °C. entity_id is the key's entity.",
+    picture: "Show the entity's picture",
+    pictureHint: "The camera image, album art, person or image fills the key, with the text at the bottom. A space as the title hides it.",
+    pictureInterval: "New camera image",
+    everySeconds: "every {n} s",
+    everyMinutes: "every {n} min",
     icon: "Icon",
     iconHint: "e.g. mdi:lightbulb, empty = matching the entity",
     second: "Second line",
@@ -841,12 +858,25 @@ class StreamAssistantPanel extends HTMLElement {
       this.dialImages = result.dials || [];
       this.previewError = "";
       this._renderDeck();
+      this._followPictures();
     } catch (err) {
       if (request !== this._previewRequest) return;
       // Typing in progress (e.g. half an entity id) keeps the last preview; say why it is not updated
       this.previewError = err.message || String(err);
       this._renderPreviewError();
     }
+  }
+
+  // Camera images change without a state change
+  _followPictures() {
+    clearTimeout(this._pictureTimer);
+    const shown = [...Object.values(this.page?.keys || {}), ...Object.values(this.page?.dials || {})];
+    if (!shown.some((k) => k.picture && k.entity_id?.startsWith("camera."))) return;
+    this._pictureTimer = setTimeout(() => {
+      if (!this.isConnected) return; // connectedCallback goes on
+      if (document.hidden || this.view === "info") this._followPictures();
+      else this._preview();
+    }, PICTURE_PREVIEW_MS);
   }
 
   _renderPreviewError() {
@@ -876,6 +906,8 @@ class StreamAssistantPanel extends HTMLElement {
     }
     if (out.font_size === "" || out.font_size === undefined) out.font_size = null;
     out.confirm = Boolean(out.confirm);
+    out.picture = Boolean(out.picture);
+    out.picture_interval = Number(out.picture_interval) || 10;
     out.rules = (out.rules || []).map((rule) => ({
       ...rule,
       entity_id: rule.entity_id || null,
@@ -1715,11 +1747,13 @@ class StreamAssistantPanel extends HTMLElement {
   }
 
   disconnectedCallback() {
+    clearTimeout(this._pictureTimer);
     clearInterval(this._infoTimer);
     this._infoTimer = null;
   }
 
   connectedCallback() {
+    this._followPictures();
     // Coming back to the panel: keep the info page live again
     if (this.view === "info" && !this._infoTimer && this.entryId && !this.isTemplate) {
       this._infoTimer = setInterval(() => this._loadInfo().then(() => this._renderFacts()), 5000);
@@ -2162,6 +2196,7 @@ class StreamAssistantPanel extends HTMLElement {
           <div class="field"><span class="field-label">${t.iconOff}</span>${this._iconField("key:icon_off", key.icon_off)}</div>
         </div>
         <p class="help">${t.iconAutoHint}</p>
+        ${this._pictureFields(key)}
         <label>${t.second}<select data-field="second_line">
           <option value="state" ${second === "state" ? "selected" : ""}>${t.secondState}</option>
           <option value="text" ${second === "text" ? "selected" : ""}>${t.secondText}</option>
@@ -2193,6 +2228,23 @@ class StreamAssistantPanel extends HTMLElement {
         <button class="btn danger" data-role="clear-key">${dial ? t.clearDial : t.clearKey}</button>
       </div>`;
     this._hydrateStateIcons(form);
+  }
+
+  _pictureFields(key) {
+    const t = this.t;
+    const domain = key.entity_id?.split(".")[0];
+    const possible = [...PICTURE_DOMAINS, "media_player"].includes(domain) || this._hass.states[key.entity_id]?.attributes.entity_picture;
+    if (!possible && !key.picture) return "";
+    let interval = "";
+    if (key.picture && domain === "camera") {
+      const current = Number(key.picture_interval) || 10;
+      const choices = [...new Set([...PICTURE_INTERVALS, current])].sort((a, b) => a - b);
+      const label = (s) => (s >= 60 && s % 60 === 0 ? t.everyMinutes.replace("{n}", s / 60) : t.everySeconds.replace("{n}", s));
+      interval = `<label>${t.pictureInterval}<select data-role="picture-interval">
+        ${choices.map((s) => `<option value="${s}" ${s === current ? "selected" : ""}>${esc(label(s))}</option>`).join("")}</select></label>`;
+    }
+    return `<label class="check"><input type="checkbox" data-role="picture" ${key.picture ? "checked" : ""}>${t.picture}</label>
+      <p class="help">${esc(t.pictureHint)}</p>${interval}`;
   }
 
   _rulesHtml(key) {
@@ -2277,8 +2329,10 @@ class StreamAssistantPanel extends HTMLElement {
     else if (scope === "key") key[field] = value || null;
     else if (field === "target") key[scope].target = value ? { entity_id: value } : {};
     else key[scope][field] = value || null;
+    const isPicture = PICTURE_DOMAINS.includes(value?.split(".")[0]);
+    if (scope === "key" && field === "entity_id" && isPicture) key.picture = true;
     // A new key with an entity should do the obvious thing right away
-    if (scope === "key" && field === "entity_id" && value && key.short.type === "none") {
+    if (scope === "key" && field === "entity_id" && value && !isPicture && key.short.type === "none") {
       key.short = { type: "default" };
     }
     // ... and a dial turns it, when it can be adjusted
@@ -2693,6 +2747,13 @@ class StreamAssistantPanel extends HTMLElement {
       rule[el.dataset.rkey] = el.checked ? null : el.dataset.rkey === "color" ? "#c62828" : "#ffffff";
       this._changed();
       this._renderForm();
+    } else if (el.dataset.role === "picture") {
+      this._ensureKey(this.selected).picture = el.checked;
+      this._changed();
+      this._renderForm();
+    } else if (el.dataset.role === "picture-interval") {
+      this._ensureKey(this.selected).picture_interval = Number(el.value);
+      this._changed();
     } else if (el.dataset.role === "confirm") {
       this._ensureKey(this.selected).confirm = el.checked;
       this._changed();

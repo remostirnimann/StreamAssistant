@@ -29,6 +29,12 @@ class KeyVisual:
     foreground: str | None = None
     font_size: int | None = None
     image: str | None = None
+    # The entity's picture (small JPEG, see pictures.py): fills the key, texts go to its lower edge
+    picture: bytes | None = None
+    # Draw a frame in the background colour, which the picture would hide
+    frame: bool = False
+    # The dark half of a blinking key with a picture
+    dimmed: bool = False
     # 0..1 shown as a bar on touch strip segments (brightness, volume, position, ...)
     level: float | None = None
     # The deck alternates this visual with a dimmed one (see display.blink_dimmed)
@@ -87,6 +93,26 @@ def _jpeg(image: Image.Image) -> bytes:
     return out.getvalue()
 
 
+def _open_picture(data: bytes, size: tuple[int, int], dimmed: bool) -> Image.Image | None:
+    """An entity's picture cropped to an area."""
+    try:
+        with Image.open(io.BytesIO(data)) as source:
+            picture = ImageOps.fit(source.convert("RGB"), size)
+    except (OSError, Image.DecompressionBombError) as err:
+        _LOGGER.debug("Could not draw a picture: %s", err)
+        return None
+    return picture.point(lambda value: value // 4) if dimmed else picture
+
+
+def _shade(image: Image.Image, height: int) -> None:
+    """Darken the lower part towards the edge, so text on a picture is readable."""
+    width, full = image.size
+    fade = max(4, full // 8)
+    mask = Image.new("L", (width, height + fade), 165)
+    mask.paste(Image.linear_gradient("L").resize((width, fade)).point(lambda value: value * 165 // 255), (0, 0))
+    image.paste((0, 0, 0), (0, full - height - fade), mask)
+
+
 def render_key(caps: DeckCapabilities, visual: KeyVisual) -> bytes:
     """Return an image ready to send to a deck with these capabilities."""
     image = _draw(caps.key_size, visual)
@@ -113,7 +139,11 @@ def render_segment(width: int, height: int, visual: KeyVisual) -> bytes:
 
     codepoint = _mdi_codepoints().get(visual.icon) if visual.icon else None
     left = margin
-    if codepoint is not None:
+    side = content_height - (margin if bar else 2 * margin)
+    if visual.picture and (picture := _open_picture(visual.picture, (side, side), visual.dimmed)):
+        image.paste(picture, (margin, margin))
+        left += side + margin
+    elif codepoint is not None:
         icon_size = round(content_height * 0.55)
         font = _icon_font(icon_size)
         glyph = chr(codepoint)
@@ -160,12 +190,18 @@ def _draw(size: int, visual: KeyVisual) -> Image.Image:
                 # The key still shows its text and icon, and the other keys get painted
                 _LOGGER.warning("Could not draw the image %s: %s", path, err)
 
+    picture = _open_picture(visual.picture, (size, size), visual.dimmed) if visual.picture else None
+    if picture:
+        image.paste(picture, (0, 0))
+        foreground = ImageColor.getrgb(visual.foreground) if visual.foreground else (255, 255, 255)
+
     codepoint = _mdi_codepoints().get(visual.icon) if visual.icon else None
     margin = max(3, size // 18)
-    title_size = visual.font_size or max(9, round(size * 0.16))
+    # Smaller on a picture, which should stay visible
+    title_size = visual.font_size or max(9, round(size * (0.14 if picture else 0.16)))
     sub_size = max(8, round(title_size * 0.82))
     lines: list[tuple[str, ImageFont.ImageFont | ImageFont.FreeTypeFont]] = []
-    if visual.title:
+    if visual.title.strip():
         lines.append(_fit_text(draw, visual.title, title_size, size - 2 * margin))
     if visual.subtitle:
         lines.append(_fit_text(draw, visual.subtitle, sub_size, size - 2 * margin))
@@ -173,7 +209,26 @@ def _draw(size: int, visual: KeyVisual) -> Image.Image:
     line_heights = [font.getbbox("Hg")[3] for _, font in lines]
     text_height = sum(line_heights) + max(0, len(lines) - 1) * 2
 
-    if codepoint is not None:
+    if picture:
+        if lines:
+            _shade(image, text_height + margin)
+        if codepoint is not None:
+            # Only a rule puts an icon on a picture
+            font = _icon_font(round(size * 0.42))
+            centre = (size - text_height) / 2 if lines else size / 2
+            draw.text(
+                (size / 2, centre),
+                chr(codepoint),
+                font=font,
+                fill=foreground,
+                anchor="mm",
+                stroke_width=2,
+                stroke_fill="#000000",
+            )
+        if visual.frame:
+            draw.rectangle((0, 0, size - 1, size - 1), outline=background, width=max(3, size // 16))
+        y = size - text_height - margin
+    elif codepoint is not None:
         icon_size = round(size * (0.42 if lines else 0.6))
         font = _icon_font(icon_size)
         glyph = chr(codepoint)

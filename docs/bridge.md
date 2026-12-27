@@ -227,7 +227,7 @@ version, the entity offers the matching bridge version. It is offered only once 
 release is published on GitHub (Home Assistant looks it up when the bridge connects), so
 a development build of the integration never offers an update that cannot be downloaded.
 
-<!-- TODO image: ha-bridge-update (the bridge update in Settings → Updates) -->
+![The bridge update offered in Home Assistant](images/ha-bridge-update.png)
 
 - **Install** downloads the release on the bridge's computer, checks it against
   `SHA256SUMS.txt`, replaces the program and restarts the bridge. Home Assistant shows the

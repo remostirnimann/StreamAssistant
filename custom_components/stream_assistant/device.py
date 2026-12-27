@@ -89,6 +89,7 @@ from .layout import (
     remap_layout,
     validate_layout,
 )
+from .pictures import CAMERA, picture_entity, picture_intervals, picture_store
 from .preview import RenderCache
 from .protocol import find_model
 from .protocol.bridge import BridgeDevice, TouchEvent
@@ -219,6 +220,10 @@ class StreamAssistantDevice:
         self._unsub_states: CALLBACK_TYPE | None = None
         # Trackers of the Jinja titles and texts on the page shown
         self._unsub_texts: list[CALLBACK_TYPE] = []
+        # Timers that ask the cameras on the page shown for a new picture
+        self._unsub_cameras: list[CALLBACK_TYPE] = []
+        # Pictures were not refreshed because nobody could see them (display off, no card open)
+        self._pictures_paused = False
         # What each key (int) and strip segment (("dial", index)) should show;
         # a finished render is only sent if it still matches
         self._wanted: dict[Hashable, KeyVisual] = {}
@@ -373,6 +378,7 @@ class StreamAssistantDevice:
         self.transport.on_touch = self._on_touch
         self.transport.on_button = self._on_button
         self.transport.on_nfc = self._on_nfc
+        self.transport.on_watched = self._resume_pictures
         self._track_page_entities()
         self.transport.start()
 
@@ -409,6 +415,7 @@ class StreamAssistantDevice:
                 self.transport.set_brightness(self.behavior.target_brightness(self.brightness))
             except TransportError as err:
                 _LOGGER.debug("Setting brightness failed: %s", err)
+        self._resume_pictures()
         async_dispatcher_send(self.hass, signal_state(self.key))
 
     async def async_set_behavior(self, settings: dict[str, Any]) -> None:
@@ -645,9 +652,10 @@ class StreamAssistantDevice:
         if self._unsub_states:
             self._unsub_states()
             self._unsub_states = None
-        for unsub in self._unsub_texts:
+        for unsub in [*self._unsub_texts, *self._unsub_cameras]:
             unsub()
         self._unsub_texts = []
+        self._unsub_cameras = []
 
     @callback
     def _track_page_entities(self) -> None:
@@ -672,6 +680,18 @@ class StreamAssistantDevice:
                 self._text_listener(index, is_dial),
             )
             self._unsub_texts.append(info.async_remove)
+        for entity_id, interval in picture_intervals(controls).items():
+            if entity_id.startswith(f"{CAMERA}."):
+                self._unsub_cameras.append(
+                    async_track_time_interval(self.hass, self._camera_listener(entity_id), timedelta(seconds=interval))
+                )
+
+    def _camera_listener(self, entity_id: str) -> Callable[[datetime], None]:
+        @callback
+        def due(_now: datetime) -> None:
+            self._load_pictures([entity_id])
+
+        return due
 
     def _text_listener(
         self, index: int, is_dial: bool
@@ -694,6 +714,53 @@ class StreamAssistantDevice:
         keys = [int(i) for i, k in page["keys"].items() if entity_id in control_entities(k)]
         dials = [int(i) for i, d in page.get("dials", {}).items() if entity_id in control_entities(d)]
         self._schedule_repaint(keys, dials)
+        self._load_pictures([entity_id])
+
+    # Pictures of entities (cameras, album art, people)
+
+    def _pictures_visible(self) -> bool:
+        return bool(
+            self.model
+            and self.model.has_display
+            and self.transport.watched
+            and self.behavior.target_brightness(self.brightness) > 0
+        )
+
+    @callback
+    def _load_pictures(self, only: list[str] | None = None) -> None:
+        """Fetch the pictures on the page shown (or some of them) and draw those that changed."""
+        if (page := self.page(self.current_page)) is None:
+            return
+        wanted = picture_intervals([*page["keys"].values(), *page.get("dials", {}).values()])
+        if only is not None:
+            wanted = {entity_id: interval for entity_id, interval in wanted.items() if entity_id in only}
+        if not wanted:
+            return
+        if not self._pictures_visible():
+            self._pictures_paused = True
+            return
+        for entity_id, interval in wanted.items():
+            self.entry.async_create_background_task(
+                self.hass, self._async_load_picture(entity_id, interval), f"stream_assistant picture {entity_id}"
+            )
+
+    async def _async_load_picture(self, entity_id: str, interval: int) -> None:
+        # The timer may come a little early compared to the moment the last picture arrived
+        if not await picture_store(self.hass).async_update(entity_id, interval / 2):
+            return
+        if (page := self.page(self.current_page)) is None:
+            return
+        self._schedule_repaint(
+            [int(i) for i, k in page["keys"].items() if picture_entity(k) == entity_id],
+            [int(i) for i, d in page.get("dials", {}).items() if picture_entity(d) == entity_id],
+        )
+
+    @callback
+    def _resume_pictures(self) -> None:
+        """Someone can see the deck again: get what was skipped."""
+        if self._pictures_paused and self._pictures_visible():
+            self._pictures_paused = False
+            self._load_pictures()
 
     # Painting
 
@@ -709,6 +776,8 @@ class StreamAssistantDevice:
         self.entry.async_create_background_task(
             self.hass, self._async_paint(key_list, dial_list, extras=everything), "stream_assistant paint"
         )
+        if everything:
+            self._load_pictures()
 
     async def _async_paint(self, keys: list[int], dials: list[int] | None = None, *, extras: bool = False) -> None:
         if not self.model:
