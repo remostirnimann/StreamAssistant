@@ -9,8 +9,9 @@ the same version. Versions before 0.8.0b1 were not released.
 
 ### Changed
 
-- The README no longer calls Stream Assistant a beta and lists all models tested on real
-  hardware so far.
+- The README and the documentation no longer call Stream Assistant a beta. The README lists
+  all models tested on real hardware so far, and *Devices and status* no longer shows the
+  bridge's installers and tray icon as planned.
 
 ## [1.0.1b1] - 2026-12-27
 
