@@ -20,9 +20,9 @@ A deck can be connected in three ways:
 - **Virtual panel:** a deck that only exists in Home Assistant, shown and pressed on a
   dashboard (wall tablets, phones), with any grid.
 
-> **Beta.** Tested on real hardware so far: Network Dock with a Stream Deck MK.2. The bridge
-> drivers for all other models are complete but untested; see
-> [Devices and status](docs/devices.md).
+> Tested on real hardware so far: Stream Deck MK.2 and XL on the Network Dock, and the
+> Stream Deck 15 Module on the bridge. The drivers for the other supported models are
+> complete but not yet tried on a real device; see [Devices and status](docs/devices.md).
 
 ## Documentation
 

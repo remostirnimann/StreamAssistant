@@ -72,7 +72,9 @@ Stream Deck Studio, with its LED rings and the field to read an NFC tag:
 | Stream Assistant Bridge, Linux ARM64 (console) | ✅ Tested | Over USB with a Stream Deck 15 Module; updated from Home Assistant |
 | Stream Assistant Bridge, other Linux, macOS (console and desktop) | 🧪 Untested | Built for every release |
 | Home Assistant add-on with the bridge (USB on the Home Assistant host) | 📋 Planned | |
-| Packages and installers (Windows, macOS, Linux), tray icon | 📋 Planned | Today: unpack and start, see [bridge](bridge.md) |
+
+The bridge comes with installers for Windows, macOS and Linux, and the desktop version has a
+tray icon (Windows, macOS); see [bridge](bridge.md).
 
 ## Panels without hardware
 
@@ -95,4 +97,4 @@ buttons, screens and NFC, so other devices only need a driver in the bridge.
 | MIDI controllers with colour pads (Novation Launchpad, Akai APC) | 📋 Planned; the integration does not draw colour-only keys yet |
 | DIY decks (ESP32) | 📋 Planned |
 
-Last updated for version 0.8 (beta).
+Last updated for version 1.0.0.
