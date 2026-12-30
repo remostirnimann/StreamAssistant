@@ -5,6 +5,13 @@ All notable changes to Stream Assistant. Format based on
 Home Assistant integration (`manifest.json`); since 0.8.0b1 the bridge is released with
 the same version. Versions before 0.8.0b1 were not released.
 
+## [Unreleased]
+
+### Changed
+
+- The README no longer calls Stream Assistant a beta and lists all models tested on real
+  hardware so far.
+
 ## [1.0.1b1] - 2026-12-27
 
 ### Fixed
