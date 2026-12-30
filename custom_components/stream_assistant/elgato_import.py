@@ -168,6 +168,8 @@ class ElgatoProfile:
             rows = max((row + 1 for page in all_pages for _, row in page.keys), default=1)
         if has_dials and cols <= 4 and rows <= 2:
             return _model("plus")
+        if has_dials and ((cols, rows) == (9, 4) or (not self.size and cols <= 9 and rows <= 4)):
+            return _model("plus_xl")
         for model_id in ("grid_3x2", "mk2", "xl"):
             model = _model(model_id)
             if (model.cols, model.rows) == (cols, rows) or (

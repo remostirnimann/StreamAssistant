@@ -122,8 +122,8 @@ also with unsaved changes. **Clear key** empties the key.
 
 ## Dials and touch strip
 
-Decks with dials (Stream Deck +, Studio, virtual decks with dials) show them below the keys;
-the Stream Deck + also shows its touch strip, one part above each dial. Click a dial or its
+Decks with dials (Stream Deck +, + XL, Studio, virtual decks with dials) show them below the keys;
+the Stream Deck + and + XL also show their touch strip, one part above each dial. Click a dial or its
 part of the strip to edit it.
 
 ![A dial of a Stream Deck + in the editor](images/editor-dial.png)

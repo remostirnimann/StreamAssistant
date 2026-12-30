@@ -748,7 +748,7 @@ class StreamAssistantDevice:
             )
             self._track_ticking(("dial", index), visual)
             self._wanted[("dial", index)] = visual
-            jpeg = await self._renderer.async_render_segment(self.model, visual)
+            jpeg = await self._renderer.async_render_segment(self.model, visual, upright=False)
             if self._wanted.get(("dial", index)) != visual or not self.deck_connected:
                 continue
             try:

@@ -23,7 +23,7 @@ device.
 | Stream Deck MK.2 (also *Scissor* keys) | 15 (5×3), 72 px | – | ✅ Tested (dock firmware 1.01.013) | 🧪 Untested |
 | Stream Deck Original v2 | 15 (5×3), 72 px | – | 🧪 Untested | 🧪 Untested |
 | Stream Deck XL (both versions) | 32 (8×4), 96 px | – | ✅ Tested (user report) | 🧪 Untested |
-| Stream Deck + | 8 (4×2), 120 px | 4 dials, touch strip 800×100 | 📋 Planned | 🧪 Untested |
+| Stream Deck + | 8 (4×2), 120 px | 4 dials, touch strip 800×100 | ✅ Tested (deck firmware 2.0.3.9) | 🧪 Untested |
 | Stream Deck Neo | 8 (4×2), 96 px | 2 lit page buttons, info screen 248×58 | 📋 Planned | 🧪 Untested |
 | Stream Deck Studio | 32 (16×2), 144×112 px | 2 dials with LED rings, NFC reader | 📋 Planned (also has its own network port) | 🧪 Untested |
 | Stream Deck Mini (all versions) | 6 (3×2), 80 px | – | – | 🧪 Untested |
@@ -31,15 +31,15 @@ device.
 | Stream Deck Pedal | 3 pedals | no display | – | 🧪 Untested |
 | Stream Deck 15 Module | 15 (5×3), 72 px | – | – | ✅ Tested (Linux ARM64, firmware v1.03.000) |
 | Stream Deck Modules 6 / 32 | 6 / 32 | – | – | 🧪 Untested |
-| Stream Deck + XL | 36 (9×4), 112 px | 6 dials, touch strip | – | 📋 Planned |
+| Stream Deck + XL | 36 (9×4), 112 px | 6 dials, touch strip 1200×100 | 🧪 Untested | 📋 Planned |
 
 "–" in the dock column: Elgato's Network Dock does not take this model.
 
 How the extras are used:
 
-- **Dials** (Stream Deck +, Studio): turn to adjust the dial's entity (brightness, volume,
+- **Dials** (Stream Deck +, + XL, Studio): turn to adjust the dial's entity (brightness, volume,
   position, temperature, values) or to run actions; push for the short and long actions.
-- **Touch strip** (Stream Deck +): above each dial its part of the strip shows the dial's
+- **Touch strip** (Stream Deck +, + XL): above each dial its part of the strip shows the dial's
   entity with a level bar; tap or hold it like pushing the dial; swipes are events.
 - **LED rings** (Studio): show the dial's colour and its entity's level.
 - **Page buttons** (Neo): previous and next page, lit when there is a page in that direction.

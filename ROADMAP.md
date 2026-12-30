@@ -79,7 +79,8 @@
   the bridge; the protocol already describes image keys, colour-only keys, dials and touch.
   The integration handles dials and touch strips; colour-only keys are still skipped with
   a warning.
-- **More Elgato models**: Stream Deck + XL. The Studio can also be reached over the network
+- **More Elgato models**: Stream Deck + XL on the bridge (USB; the Network Dock has it), Neo
+  on the Network Dock. The Studio can also be reached over the network
   (like the Network Dock); not used yet.
 
 ## Done

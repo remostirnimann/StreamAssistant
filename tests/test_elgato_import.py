@@ -167,6 +167,16 @@ def test_no_room_for_links_or_moved_keys() -> None:
     assert len(_pages(result)["page2"]["keys"]) == 5
 
 
+@pytest.mark.parametrize(
+    ("size", "last_key", "expected"),
+    [((9, 4), (8, 3), "plus_xl"), (None, (8, 3), "plus_xl"), (None, (3, 1), "plus"), ((6, 3), (5, 2), "grid_6x3_d4")],
+)
+def test_model_for_profiles_with_dials(size: tuple[int, int] | None, last_key: tuple[int, int], expected: str) -> None:
+    page = elgato_import.ElgatoPage("p", "Page", "", keys={last_key: {}}, dials={0: {}})
+    profile = elgato_import.ElgatoProfile("x", "Desk", None, size, [page], {})
+    assert profile.suggested_model().model_id == expected
+
+
 def test_plus_profile_with_dials() -> None:
     profile = parse_archive(ep.plus_profile())[0]
     assert profile.name == "Desk" and profile.suggested_model().model_id == "plus"

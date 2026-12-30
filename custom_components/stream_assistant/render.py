@@ -87,13 +87,14 @@ def _jpeg(image: Image.Image) -> bytes:
     return out.getvalue()
 
 
+def _turn(image: Image.Image, rotation: int) -> Image.Image:
+    """Turn an image clockwise by `rotation` degrees (PIL rotates counter-clockwise)."""
+    return image.rotate(-rotation, expand=True) if rotation else image
+
+
 def render_key(caps: DeckCapabilities, visual: KeyVisual) -> bytes:
     """Return an image ready to send to a deck with these capabilities."""
-    image = _draw(caps.key_size, visual)
-    if caps.rotation:
-        # PIL rotates counter-clockwise; the deck needs the image turned by `rotation`
-        image = image.rotate(-caps.rotation, expand=True)
-    return _jpeg(image)
+    return _jpeg(_turn(_draw(caps.key_size, visual), caps.rotation))
 
 
 def render_preview(size: int, visual: KeyVisual) -> bytes:
@@ -101,8 +102,11 @@ def render_preview(size: int, visual: KeyVisual) -> bytes:
     return _jpeg(_draw(size, visual))
 
 
-def render_segment(width: int, height: int, visual: KeyVisual) -> bytes:
-    """Upright JPEG of a dial's part of the touch strip: icon, title, state and level."""
+def render_segment(width: int, height: int, visual: KeyVisual, rotation: int = 0) -> bytes:
+    """JPEG of a dial's part of the touch strip: icon, title, state and level.
+
+    Upright, or turned clockwise by `rotation` for decks whose panel is mounted sideways.
+    """
     background = ImageColor.getrgb(visual.background)
     image = Image.new("RGB", (width, height), background)
     foreground = ImageColor.getrgb(visual.foreground) if visual.foreground else _contrast(background)
@@ -140,7 +144,7 @@ def render_segment(width: int, height: int, visual: KeyVisual) -> bytes:
         filled = round((width - 2 * margin) * max(0.0, min(1.0, visual.level)))
         if filled > 0:
             draw.rounded_rectangle((margin, top, margin + filled, top + bar), radius=bar // 2, fill=foreground)
-    return _jpeg(image)
+    return _jpeg(_turn(image, rotation))
 
 
 def _draw(size: int, visual: KeyVisual) -> Image.Image:

@@ -7,7 +7,9 @@ from collections.abc import Callable
 import contextlib
 from dataclasses import dataclass
 import logging
+import struct
 
+from .bridge import TouchEvent
 from .cora import CoraConnection, CoraError
 from .models import DeckModel, brightness_report, find_model, reset_report
 
@@ -15,6 +17,15 @@ _LOGGER = logging.getLogger(__name__)
 
 DEFAULT_PORT = 5343
 RECONNECT_INTERVAL = 5.0
+
+# Input reports (after the report id): type, 16 bit length, then the data
+INPUT_KEYS = 0x00
+INPUT_TOUCH = 0x02
+INPUT_DIALS = 0x03
+# Byte 3 of touch and dial reports
+TOUCH_KINDS = {1: "tap", 2: "long", 3: "swipe"}
+DIALS_PRESSED = 0x00
+DIALS_TURNED = 0x01
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,12 +105,16 @@ class DockClient:
         self.on_deck_connected: Callable[[DeckInfo], None] | None = None
         self.on_deck_disconnected: Callable[[], None] | None = None
         self.on_key: Callable[[int, bool], None] | None = None
+        self.on_dial: Callable[[int, int], None] | None = None
+        self.on_dial_press: Callable[[int, bool], None] | None = None
+        self.on_touch: Callable[[TouchEvent], None] | None = None
 
         self._dock: CoraConnection | None = None
         self._deck: CoraConnection | None = None
         self._task: asyncio.Task[None] | None = None
         self._session_ended = asyncio.Event()
         self._key_state: list[bool] = []
+        self._dial_state: list[bool] = []
         self._stopping = False
 
     @property
@@ -180,11 +195,13 @@ class DockClient:
         firmware = ""
         try:
             fw = await self._deck.get_report(0x05, to_host=False)
-            firmware = fw[6 : fw[1] + 2].decode("ascii", "replace")
+            # The Stream Deck + counts a closing NUL into the length
+            firmware = fw[6 : fw[1] + 2].split(b"\x00", 1)[0].decode("ascii", "replace").strip()
         except CoraError as err:
             _LOGGER.debug("Deck firmware query failed: %s", err)
 
         self._key_state = [False] * model.key_count
+        self._dial_state = [False] * model.dials
         self.deck = DeckInfo(child=child, model=model, firmware=firmware)
         if self.on_deck_connected:
             self.on_deck_connected(self.deck)
@@ -205,10 +222,17 @@ class DockClient:
             self.on_dock_state(False)
 
     def _handle_input(self, data: bytes) -> None:
-        if not self.deck or not data or data[0] != 0x00:
-            # Only button reports exist on the button grid models supported so far
+        if not self.deck or not data:
             return
-        offset = self.deck.model.key_data_offset
+        model = self.deck.model
+        if data[0] == INPUT_KEYS:
+            self._handle_keys(data, model.key_data_offset)
+        elif data[0] == INPUT_TOUCH and model.touch_width:
+            self._handle_touch(data)
+        elif data[0] == INPUT_DIALS and model.dials:
+            self._handle_dials(data)
+
+    def _handle_keys(self, data: bytes, offset: int) -> None:
         for index, previous in enumerate(self._key_state):
             pos = offset + index
             pressed = pos < len(data) and data[pos] != 0
@@ -216,6 +240,35 @@ class DockClient:
                 self._key_state[index] = pressed
                 if self.on_key:
                     self.on_key(index, pressed)
+
+    def _handle_touch(self, data: bytes) -> None:
+        """Byte 3 is the gesture, then the position and for swipes the end (16 bit each)."""
+        kind = TOUCH_KINDS.get(data[3]) if len(data) > 3 else None
+        swipe = kind == "swipe"
+        if kind is None or len(data) < (13 if swipe else 9):
+            return
+        x, y = struct.unpack_from("<HH", data, 5)
+        x2, y2 = struct.unpack_from("<HH", data, 9) if swipe else (None, None)
+        if self.on_touch:
+            self.on_touch(TouchEvent(kind, x, y, x2, y2))
+
+    def _handle_dials(self, data: bytes) -> None:
+        """Byte 3 tells pushing from turning, then one byte per dial: its state, or signed detents."""
+        count = len(self._dial_state)
+        if len(data) < 4 + count:
+            return
+        values = data[4 : 4 + count]
+        if data[3] == DIALS_PRESSED:
+            for index, value in enumerate(values):
+                pressed = value != 0
+                if pressed != self._dial_state[index]:
+                    self._dial_state[index] = pressed
+                    if self.on_dial_press:
+                        self.on_dial_press(index, pressed)
+        elif data[3] == DIALS_TURNED:
+            for index, delta in enumerate(struct.unpack(f"{count}b", values)):
+                if delta and self.on_dial:
+                    self.on_dial(index, delta)
 
     def _require_deck(self) -> tuple[CoraConnection, DeckInfo]:
         if not self.deck_connected:
@@ -233,6 +286,14 @@ class DockClient:
         if not 0 <= key < deck.model.key_count:
             raise ValueError(f"Key {key} out of range")
         conn.write_reports(deck.model.build_image_reports(key, jpeg))
+
+    def set_touch_image(self, x: int, y: int, width: int, height: int, jpeg: bytes) -> None:
+        """Show a JPEG (already turned for the model) on an area of the touch strip."""
+        conn, deck = self._require_deck()
+        model = deck.model
+        if x < 0 or y < 0 or x + width > model.touch_width or y + height > model.touch_height:
+            raise ValueError(f"Area {x},{y} {width}x{height} outside the touch strip")
+        conn.write_reports(model.build_touch_reports(x, y, width, height, jpeg))
 
     def reset_to_logo(self) -> None:
         """Show the Elgato logo."""
