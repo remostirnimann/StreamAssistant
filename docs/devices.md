@@ -31,7 +31,7 @@ device.
 | Stream Deck Pedal | 3 pedals | no display | – | 🧪 Untested |
 | Stream Deck 15 Module | 15 (5×3), 72 px | – | – | ✅ Tested (Linux ARM64, firmware v1.03.000) |
 | Stream Deck Modules 6 / 32 | 6 / 32 | – | – | 🧪 Untested |
-| Stream Deck + XL | 36 (9×4), 112 px | 6 dials, touch strip 1200×100 | 🧪 Untested | 📋 Planned |
+| Stream Deck + XL | 36 (9×4), 112 px | 6 dials, touch strip 1200×100 | ✅ Tested (deck firmware 1.0.2.2) | 📋 Planned |
 
 "–" in the dock column: Elgato's Network Dock does not take this model.
 

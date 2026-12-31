@@ -10,7 +10,7 @@ the same version. Versions before 0.8.0b1 were not released.
 ### Added
 
 - Stream Deck + and Stream Deck + XL on the Network Dock: keys, dials (turn and push) and the
-  touch strip (images, tap, hold, swipe). The + is tested on real hardware, the + XL not yet.
+  touch strip (images, tap, hold, swipe). Both are tested on real hardware.
   The + XL can also be chosen for templates, and the Elgato import suggests it for profiles of
   its size.
 
