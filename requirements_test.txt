@@ -3,5 +3,5 @@ pytest-homeassistant-custom-component==0.13.375
 # Home Assistant's own pin (its package_constraints.txt), which pip does not apply: newer
 # versions break the test fixtures. Update it together with the line above
 habluetooth==7.1.2
-home-assistant-frontend==20261125.6
-ruff==0.17.7
+home-assistant-frontend==20261223.0
+ruff==0.17.8
