@@ -37,7 +37,7 @@ from .elgato_import import (
     convert_profile,
     parse_archive,
 )
-from .layout import ACTION_SLOTS, validate_layout
+from .layout import iter_actions, validate_layout
 from .templates import DATA_TEMPLATES
 
 _LOGGER = logging.getLogger(__name__)
@@ -134,8 +134,8 @@ def _note_unknown_entities(
         for kind, controls in (("key", page["keys"]), ("dial", page["dials"])):
             for index, control in controls.items():
                 entities = {control.get("entity_id")}
-                for slot in ACTION_SLOTS:
-                    target = (control.get(slot) or {}).get("target") or {}
+                for action in iter_actions(control):
+                    target = action.get("target") or {}
                     entities.add(target.get("entity_id"))
                 missing = sorted(e for e in entities if isinstance(e, str) and e and hass.states.get(e) is None)
                 if not missing:

@@ -64,7 +64,7 @@
 
 - ~~**Pictures on keys**~~: camera snapshots (refreshed, e.g. the doorbell), the media
   player's album art, person and `image` entities.
-- **More press types**: double press, sequences of actions in one key (also needed for
+- ~~**More press types**~~: double press, sequences of actions in one key (also needed for
   Elgato multi actions with several Home Assistant steps).
 - **Pages by state or time**, without an automation: a page shown while a condition holds
   (night, film playing), returning afterwards.

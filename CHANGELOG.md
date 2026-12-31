@@ -7,12 +7,21 @@ the same version. Versions before 0.8.0b1 were not released.
 
 ## [Unreleased]
 
+## [1.1.0b1] - 2026-12-31
+
 ### Added
 
 - Pictures on keys and on the touch strip: camera images (with a refresh interval per key),
   the album art of media players, people, `image` entities and other entities with a
   picture. Rules draw a frame and an icon on top. Cameras are only asked while the key can
   be seen.
+- Double press: a third action for keys, dials and the touch strip, and a `double_press`
+  event. On a key with a double-press action, a short press waits 0.35 s for a possible
+  second one; all others react as fast as before.
+- Several actions in a row: one press can run a sequence of up to 50 steps with waiting
+  times between them.
+- The Elgato import takes over multi actions with several Home Assistant steps, including
+  their delays.
 - Stream Deck + and Stream Deck + XL on the Network Dock: keys, dials (turn and push) and the
   touch strip (images, tap, hold, swipe). Both are tested on real hardware.
   The + XL can also be chosen for templates, and the Elgato import suggests it for profiles of
@@ -25,6 +34,9 @@ the same version. Versions before 0.8.0b1 were not released.
   bridge's installers and tray icon as planned.
 
 ### Fixed
+
+- Deleting a page left dials that opened it with a broken link, so the layout could not be
+  saved.
 
 - The *Stream Assistant panel* card kept loading in the card picker, and could be missing on
   dashboards, when the browser loaded it before Home Assistant itself had started.

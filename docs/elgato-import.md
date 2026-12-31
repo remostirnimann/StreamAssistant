@@ -52,7 +52,7 @@ deck its own copy.
 | *Next page*, *Previous page*, *Go to page* | A key that opens that page |
 | Home Assistant plugin key (*Entity*) | Entity, title, actions for press and long press (the plugin's service with its data, the key's entity as target) |
 | Home Assistant plugin on a dial (Stream Deck +) | Entity and press. Turning becomes *Adjust* when the entity can be adjusted (light, cover, fan, media player, climate, number, select) |
-| Multi action with one Home Assistant step (and delays) | That step |
+| Multi action made of Home Assistant steps and delays | The steps in the same order, with the delays; the key shows the entity of the first step |
 | Custom image of a key that is taken over | Saved in `/config/www/stream_assistant/import/<folder>/` and used as the key's image |
 
 The Home Assistant plugin meant here is
@@ -70,8 +70,7 @@ These keys stay empty and are listed in the report as *not taken over*:
 
 - Actions of other plugins and of the app itself: hotkeys, opening apps or websites, text,
   media keys, sound and so on. Their icons and images are not imported.
-- Multi actions with more than one step, and multi actions with steps that are not Home
-  Assistant.
+- Multi actions with steps that are not Home Assistant.
 - *Switch profile*: a deck shows one template at a time.
 - Keys and dials that do not fit the chosen model.
 

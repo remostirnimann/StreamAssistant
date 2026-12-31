@@ -25,14 +25,14 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 import voluptuous as vol
 
-from .actions import async_run_action
+from .actions import async_run_action, async_run_sequence
 from .behavior import BEHAVIOR_SCHEMA
 from .capabilities import CATALOG, DeckCapabilities, find_capabilities
 from .const import DOMAIN
 from .device import StreamAssistantDevice
 from .display import page_key_slot
 from .entity import entry_devices
-from .layout import ACTION_CALL, ACTION_DEFAULT, PAGE_SCHEMA, validate_layout
+from .layout import ACTION_CALL, ACTION_DEFAULT, ACTION_SEQUENCE, PAGE_SCHEMA, validate_layout
 from .render import ASSETS
 from .templates import DATA_TEMPLATES, TemplateManager
 from .transport import VirtualTransport
@@ -278,7 +278,8 @@ async def ws_show_page(hass: HomeAssistant, connection: websocket_api.ActiveConn
         **TARGET,
         vol.Exclusive("key", "control"): vol.All(int, vol.Range(min=0)),
         vol.Exclusive("dial", "control"): vol.All(int, vol.Range(min=0)),
-        vol.Optional("long", default=False): bool,
+        vol.Exclusive("long", "gesture"): bool,
+        vol.Exclusive("double", "gesture"): bool,
         # Dials only: turn by one detent instead of pushing
         vol.Optional("rotate"): vol.In(["left", "right"]),
         # The editor's draft of the page, so unsaved changes can be tested
@@ -307,23 +308,25 @@ async def ws_press(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
         except vol.Invalid as err:
             connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, str(err))
             return
-    gesture = msg.get("rotate") or ("long" if msg["long"] else "short")
+    gesture = msg.get("rotate") or next((g for g in ("long", "double") if msg.get(g)), "short")
     if target.device:
         if is_dial:
             await target.device.async_simulate_dial(index, gesture, page)
         else:
-            await target.device.async_simulate_press(index, msg["long"], page)
+            await target.device.async_simulate_press(index, gesture, page)
     elif page is not None:
         if is_dial:
             control = page["dials"].get(str(index))
             # Adjusting needs a deck's state handling; a template runs only actions
-            slot = gesture if control and (gesture in ("short", "long") or control["rotate"] == "actions") else None
+            slot = gesture if control and ("rotate" not in msg or control["rotate"] == "actions") else None
         else:
             control, _ = page_key_slot(page, index)
             slot = gesture
         action = control[slot] if control and slot else None
         if action and action["type"] in (ACTION_DEFAULT, ACTION_CALL):
             await async_run_action(hass, action)
+        elif action and action["type"] == ACTION_SEQUENCE:
+            hass.async_create_background_task(async_run_sequence(hass, action["steps"]), "stream_assistant sequence")
     connection.send_result(msg["id"])
 
 

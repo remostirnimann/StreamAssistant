@@ -12,13 +12,16 @@ the current time and the attribute `event_type` says what happened:
 
 | Entity | `event_type` | Extra attributes |
 |---|---|---|
-| Key | `pressed`, `released`, `short_press`, `long_press` | `key`, `row`, `column` (from 0) |
-| Dial | `rotate_left`, `rotate_right`, `pressed`, `released`, `short_press`, `long_press` | `dial`; `steps` when turned |
+| Key | `pressed`, `released`, `short_press`, `long_press`, `double_press` | `key`, `row`, `column` (from 0) |
+| Dial | `rotate_left`, `rotate_right`, `pressed`, `released`, `short_press`, `long_press`, `double_press` | `dial`; `steps` when turned |
 | Touch strip | `tap`, `long_press`, `swipe_left`, `swipe_right` | `x`, `y`, `dial` (the dial below); `x2`, `y2` for swipes |
-| Page button | `pressed`, `released`, `short_press`, `long_press` | `button` |
+| Page button | `pressed`, `released`, `short_press`, `long_press`, `double_press` | `button` |
 
 A short press fires `pressed`, `released`, `short_press`; a long press fires `pressed`,
-`long_press` (after 0.5 s) and `released`.
+`long_press` (after 0.5 s) and `released`. A press within 0.35 s after a short press also
+fires `double_press`, as it goes down. Both presses still fire their `short_press`: an
+automation that must tell one press from two is easier to build with the key's own
+*Double press* action ([Key editor](editor.md)).
 
 Trigger on the entity's state and check the event type. `not_from` / `not_to` keep the
 automation from running when the deck goes offline and comes back:

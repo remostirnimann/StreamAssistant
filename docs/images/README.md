@@ -10,6 +10,7 @@ Home Assistant or with real hardware.
 |---|---|---|---|
 | `keys-gallery.png` | 15 typical keys as Home Assistant draws them | [README](../README.md) | renderer |
 | `keys-pictures.png` | Keys with pictures: camera, a rule's frame and icon, album art, person | [editor](../editor.md#pictures-on-keys) | `scripts/docs_pictures.py` |
+| `editor-sequence.png` | A double press that runs several actions, with a wait | [editor](../editor.md#several-actions-in-a-row) | demo Home Assistant |
 | `touch-strip.png` | Stream Deck + touch strip with four dials' entities and level bars | [editor](../editor.md#dials-and-touch-strip) | renderer |
 | `neo-screen.png` | Stream Deck Neo info screen with the page name | [editor](../editor.md#page-buttons-and-screen-stream-deck-neo) | renderer |
 | `editor-keys.png` | Key editor, MK.2 with a key selected | [editor](../editor.md) | editor test page |

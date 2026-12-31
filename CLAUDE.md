@@ -82,11 +82,13 @@ cd custom_components && tar --exclude=__pycache__ -cf - stream_assistant | ssh -
 **Device = one deck.** `device.py` `StreamAssistantDevice` owns:
 - the layout (its own, or a linked template remapped to its grid) and its `Store`
 - rendering and repainting
-- key handling: long press after 0.5 s; a short press runs on press when no long action is set
+- key handling: long press after 0.5 s; a short press runs on press when no long or double action is set; with a double action it waits 0.35 s after the release
 - `BehaviorController` (night brightness, idle fade, a press that only wakes the deck)
 - the entities' dispatcher signals
 
 Dials share the press logic with keys (`_on_press`, keyed `("dial", index)`). Turning either runs `left`/`right` actions or adjusts the dial's entity (`actions.adjust_call`), collected for `DIAL_SETTLE_SECONDS` into one call. Each dial owns an equal part of the touch strip (`render_segment`, `display.page_dial_visual`); taps there run the dial's actions. Decks with LED rings (Studio) show the dial's colour and level there instead. Page buttons (Neo) turn to the previous/next page in layout order and are lit when there is one; the screen shows the page name. NFC reads become tag scans (`tag` is an after-dependency).
+
+A press can run a sequence of actions with delays (`actions.async_run_sequence`); the same sequence pressed again starts over. Use `layout.iter_actions` to reach every action including the steps.
 
 It never talks to hardware directly, only through a `DeckTransport` (`transport.py`):
 - `NetworkDockTransport` (Elgato Network Dock, Cora over TCP, client in `protocol/`)

@@ -18,7 +18,7 @@ matter. Keys are addressed "column,row".
 
 Only what Stream Assistant can do itself is converted: keys of the Home
 Assistant plugin (de.perdoctus.streamdeck.homeassistant, by cgiesche),
-folders, page navigation and multi actions with a single Home Assistant step.
+folders, page navigation and multi actions made of Home Assistant steps and delays.
 Everything else stays empty and is listed in the report. Images are taken
 only from converted keys.
 """
@@ -38,9 +38,14 @@ import zipfile
 from .capabilities import CATALOG, DeckCapabilities, grid_capabilities
 from .layout import (
     ACTION_CALL,
+    ACTION_DELAY,
     ACTION_NONE,
     ACTION_PAGE,
+    ACTION_SEQUENCE,
     BACK_KEY,
+    MAX_DELAY,
+    MAX_STEPS,
+    MIN_DELAY,
     ROOT_PAGE_ID,
     SECOND_LINE_NONE,
 )
@@ -106,7 +111,6 @@ CHANGE_LINK_ADDED = "link_added"
 CHANGE_UNKNOWN_ENTITY = "unknown_entity"
 CHANGE_INVALID_ENTITY = "invalid_entity"
 CHANGE_IMAGE_SKIPPED = "image_skipped"
-CHANGE_MULTI_ACTION_STEP = "multi_action_step"
 
 SKIP_REASONS = frozenset(
     {SKIP_UNSUPPORTED, SKIP_MULTI_ACTION, SKIP_PROFILE_SWITCH, SKIP_OUTSIDE, SKIP_NO_SPACE, SKIP_HA_UNREADABLE}
@@ -193,7 +197,7 @@ class ElgatoProfile:
             "pages": len(self.pages),
             "folders": len(self.folders),
             "controls": len(controls),
-            "ha_controls": sum(1 for action in controls if _is_ha(action) or _ha_step(action)),
+            "ha_controls": sum(1 for action in controls if _is_ha(action) or _ha_steps(action)),
         }
 
 
@@ -483,19 +487,30 @@ def _sub_actions(action: dict[str, Any]) -> list[dict[str, Any]]:
     return found
 
 
-def _ha_step(action: dict[str, Any]) -> dict[str, Any] | None:
-    """The single Home Assistant step of a multi action whose other steps are only delays."""
+def _ha_steps(action: dict[str, Any]) -> list[dict[str, Any]]:
+    """The steps of a multi action made only of Home Assistant steps and delays, else none."""
     if action.get("UUID") not in MULTI_ACTIONS:
-        return None
-    steps = [step for step in _sub_actions(action) if step.get("UUID") != DELAY]
-    return steps[0] if len(steps) == 1 and _is_ha(steps[0]) else None
+        return []
+    steps = _sub_actions(action)
+    while steps and steps[-1].get("UUID") == DELAY:
+        steps.pop()  # nothing to wait for
+    if len(steps) > MAX_STEPS or not all(_is_ha(step) or step.get("UUID") == DELAY for step in steps):
+        return []
+    return steps
+
+
+def _delay_seconds(step: dict[str, Any]) -> float:
+    settings = step.get("Settings") if isinstance(step.get("Settings"), dict) else {}
+    try:
+        seconds = float(settings["duration"]) / 1000
+    except (KeyError, TypeError, ValueError):
+        seconds = 0.5
+    return min(max(seconds, MIN_DELAY), MAX_DELAY)
 
 
 def _is_convertible(action: dict[str, Any]) -> bool:
     uuid = action.get("UUID")
-    return (
-        _is_ha(action) or _ha_step(action) is not None or uuid in (OPEN_CHILD, *NEXT_PAGE, *PREVIOUS_PAGE, *GO_TO_PAGE)
-    )
+    return _is_ha(action) or _ha_steps(action) or uuid in (OPEN_CHILD, *NEXT_PAGE, *PREVIOUS_PAGE, *GO_TO_PAGE)
 
 
 @dataclass
@@ -653,9 +668,29 @@ def _same_call(a: _Service | None, b: _Service | None) -> bool:
     return a is None or b is None or (a.service, a.entity_id, a.data) == (b.service, b.entity_id, b.data)
 
 
-def _convert_ha(
-    ctx: _Context, where: _Where, action: dict[str, Any], dial: bool, from_multi: bool = False
-) -> dict[str, Any] | None:
+def _convert_multi(ctx: _Context, where: _Where, steps: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """A multi action as a key that runs its steps in order and shows the entity of the first."""
+    control: dict[str, Any] | None = None
+    sequence: list[dict[str, Any]] = []
+    for step in steps:
+        if step.get("UUID") == DELAY:
+            sequence.append({"type": ACTION_DELAY, "seconds": _delay_seconds(step)})
+            continue
+        if (converted := _convert_ha(ctx, where, step, dial=False)) is None:
+            return None
+        control = control or converted
+        if converted["short"]["type"] != ACTION_NONE:
+            sequence.append(converted["short"])
+    assert control
+    control["long"] = {"type": ACTION_NONE}
+    if all(step["type"] == ACTION_DELAY for step in sequence):
+        control["short"] = {"type": ACTION_NONE}
+    else:
+        control["short"] = sequence[0] if len(sequence) == 1 else {"type": ACTION_SEQUENCE, "steps": sequence}
+    return control
+
+
+def _convert_ha(ctx: _Context, where: _Where, action: dict[str, Any], dial: bool) -> dict[str, Any] | None:
     settings = _ha_settings(action.get("Settings"))
     if settings is None:
         _note(ctx, where, SKIP_HA_UNREADABLE)
@@ -689,8 +724,6 @@ def _convert_ha(
                 _note(ctx, where, CHANGE_ROTATION_DROPPED, settings.rotation.service)
     if entity:
         control["entity_id"] = entity
-    if from_multi:
-        _note(ctx, where, CHANGE_MULTI_ACTION_STEP)
     return control
 
 
@@ -702,8 +735,8 @@ def _convert(
     control: dict[str, Any] | None
     if _is_ha(action):
         control = _convert_ha(ctx, where, action, dial)
-    elif (step := _ha_step(action)) is not None:
-        control = _convert_ha(ctx, where, step, dial, from_multi=True)
+    elif steps := _ha_steps(action):
+        control = _convert_multi(ctx, where, steps)
     elif uuid == BACK_TO_PARENT:
         return None  # every folder has its back key at the first position
     elif uuid == OPEN_CHILD:
