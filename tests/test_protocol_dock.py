@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+import dataclasses
 
 import pytest
 
@@ -76,8 +77,8 @@ async def test_client_session(fake_dock: FakeDock) -> None:
     assert states[-1] is False
 
 
-async def test_client_ignores_unsupported_deck(fake_dock: FakeDock, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("fake_dock.MK2_PID", 0x1234)
+async def test_client_ignores_unsupported_deck(fake_dock: FakeDock) -> None:
+    fake_dock.deck = dataclasses.replace(fake_dock.deck, product_id=0x1234)
     client = DockClient("127.0.0.1", DOCK_PORT)
     client.start()
     await wait_for(lambda: client.dock_connected)

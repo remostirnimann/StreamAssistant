@@ -28,7 +28,8 @@ class DeckCapabilities:
     # Square key images, edge length in pixels; 0 for keys without a display (pedals)
     key_size: int
     image_format: str = IMAGE_JPEG
-    # Degrees the image must be rotated before it is sent (panel mounted upside down)
+    # Degrees key and strip images must be rotated clockwise before they are sent: the panel is
+    # mounted upside down (180) or sideways (270, Stream Deck + XL)
     rotation: int = 0
     # Rotary encoders, left to right; each owns an equal part of the touch strip
     dials: int = 0
@@ -83,6 +84,9 @@ CATALOG: tuple[DeckCapabilities, ...] = (
     DeckCapabilities("original_v2", "Stream Deck Original v2", 5, 3, 72, rotation=180),
     DeckCapabilities("xl", "Stream Deck XL", 8, 4, 96, rotation=180),
     DeckCapabilities("plus", "Stream Deck +", 4, 2, 120, dials=4, touch_width=800, touch_height=100),
+    DeckCapabilities(
+        "plus_xl", "Stream Deck + XL", 9, 4, 112, rotation=270, dials=6, touch_width=1200, touch_height=100
+    ),
     DeckCapabilities("neo", "Stream Deck Neo", 4, 2, 96, rotation=180, buttons=2, screen_width=248, screen_height=58),
     DeckCapabilities("studio", "Stream Deck Studio", 16, 2, 112, dials=2, dial_ring=24, nfc=True),
 )

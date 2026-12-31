@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import replace
+from functools import partial
 import logging
 from typing import Any
 
@@ -59,17 +60,20 @@ class RenderCache:
             self._cache.popitem(last=False)
         return jpeg
 
-    async def async_render_segment(self, model: DeckCapabilities, visual: KeyVisual) -> bytes:
-        """Upright JPEG of a dial's part of the touch strip (the bridge turns it if needed)."""
-        return await self.async_render_area(model.segment_width, model.touch_height, visual)
+    async def async_render_segment(self, model: DeckCapabilities, visual: KeyVisual, *, upright: bool) -> bytes:
+        """JPEG of a dial's part of the touch strip: upright for the editor, else as the deck expects it."""
+        rotation = 0 if upright else model.rotation
+        return await self.async_render_area(model.segment_width, model.touch_height, visual, rotation)
 
-    async def async_render_area(self, width: int, height: int, visual: KeyVisual) -> bytes:
-        """Upright JPEG of a wide area (strip segment, screen): icon and text side by side."""
-        cache_key = ("area", width, height, visual)
+    async def async_render_area(self, width: int, height: int, visual: KeyVisual, rotation: int = 0) -> bytes:
+        """JPEG of a wide area (strip segment, screen): icon and text side by side."""
+        cache_key = ("area", width, height, rotation, visual)
         if (jpeg := self._cache.get(cache_key)) is not None:
             self._cache.move_to_end(cache_key)
             return jpeg
-        jpeg = await self.hass.async_add_executor_job(self._render, render_segment, width, height, visual)
+        jpeg = await self.hass.async_add_executor_job(
+            self._render, partial(render_segment, rotation=rotation), width, height, visual
+        )
         self._cache[cache_key] = jpeg
         if len(self._cache) > CACHE_SIZE:
             self._cache.popitem(last=False)
@@ -80,7 +84,7 @@ class RenderCache:
         if not model.segment_width:
             return []
         return [
-            await self.async_render_segment(model, page_dial_visual(self.hass, page, index))
+            await self.async_render_segment(model, page_dial_visual(self.hass, page, index), upright=True)
             for index in range(model.dials)
         ]
 
