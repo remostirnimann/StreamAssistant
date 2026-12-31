@@ -7,6 +7,8 @@ the same version. Versions before 0.8.0b1 were not released.
 
 ## [Unreleased]
 
+## [1.1.0b1] - 2026-12-31
+
 ### Added
 
 - Pictures on keys and on the touch strip: camera images (with a refresh interval per key),
