@@ -53,6 +53,11 @@ def test_root_page_never_has_a_parent() -> None:
     assert layout["pages"][0]["parent"] is None
 
 
+def test_pages_without_a_parent() -> None:
+    layout = validate_layout(_layout(_page(), _page("music"), _page("sub", "music")), 15)
+    assert [page["parent"] for page in layout["pages"]] == [None, None, "music"]
+
+
 @pytest.mark.parametrize(
     ("layout", "message"),
     [
@@ -60,6 +65,7 @@ def test_root_page_never_has_a_parent() -> None:
         (_layout(_page("other")), "root page"),
         (_layout(_page(), _page("folder", "nowhere")), "unknown parent"),
         (_layout(_page(), _page("loop", "loop")), "unknown parent"),
+        (_layout(_page(), _page("empty", "")), "unknown parent"),
         (_layout(_page(k15={"title": "x"})), "key 16 does not exist"),
         (_layout(_page(k1={"short": {"type": "page", "page": "missing"}})), "unknown page"),
     ],

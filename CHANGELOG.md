@@ -7,6 +7,12 @@ the same version. Versions before 0.8.0b1 were not released.
 
 ## [Unreleased]
 
+### Added
+
+- Pages without a back key: **+ Page** in the editor adds a page next to Home on which the
+  first key is free too, for example for a menu row that is the same on every page. Folders
+  keep their back key. **Turn into page** and **Turn into folder** convert existing ones.
+
 ## [1.1.0b1] - 2026-12-31
 
 ### Added

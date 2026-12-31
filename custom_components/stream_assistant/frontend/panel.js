@@ -67,10 +67,20 @@ const T = {
     noEntries: "Noch kein Dock eingerichtet. Du kannst trotzdem schon planen: Lege eine Vorlage für dein künftiges Stream Deck an. Ein Dock fügst du unter Einstellungen → Geräte & Dienste hinzu.",
     newFolder: "+ Ordner",
     folderName: "Name des neuen Ordners",
+    newPage: "+ Seite",
+    newPageHint: "Seite ohne Zurück-Taste, alle Tasten sind frei belegbar",
+    pageName: "Name der neuen Seite",
     rename: "Umbenennen",
     renameDeck: "Name des Decks (leer = «{name}»):",
-    deletePage: "Ordner löschen",
-    confirmDelete: "Ordner und alle Tasten darin löschen?",
+    toPage: "In Seite umwandeln",
+    toPageHint: "Entfernt die Zurück-Taste, die erste Taste wird frei belegbar",
+    toFolder: "In Ordner umwandeln",
+    toFolderHint: "Legt die Seite als Ordner unter die Startseite, die erste Taste führt dann zurück",
+    noRoomForBack: "«{page}» ist voll: Die Zurück-Taste braucht einen Platz. Leere zuerst eine Taste.",
+    deleteFolder: "Ordner löschen",
+    deletePage: "Seite löschen",
+    confirmDeleteFolder: "Ordner «{name}» mit allen Tasten und Unterordnern löschen?",
+    confirmDeletePage: "Seite «{name}» mit allen Tasten und Ordnern darin löschen?",
     showOnDeck: "Auf Deck anzeigen",
     shownOnDeck: "Wird angezeigt",
     hint: "Taste anklicken zum Bearbeiten, ziehen zum Verschieben (auch auf eine andere Seite). Vorschau mit Live-Zuständen.",
@@ -352,10 +362,20 @@ const T = {
     noEntries: "No dock set up yet. You can already plan: create a template for your future Stream Deck. Add a dock under Settings → Devices & services.",
     newFolder: "+ Folder",
     folderName: "Name of the new folder",
+    newPage: "+ Page",
+    newPageHint: "A page without a back key, all its keys are free",
+    pageName: "Name of the new page",
     rename: "Rename",
     renameDeck: "Name of the deck (empty = “{name}”):",
-    deletePage: "Delete folder",
-    confirmDelete: "Delete the folder and all its keys?",
+    toPage: "Turn into page",
+    toPageHint: "Removes the back key, the first key becomes free",
+    toFolder: "Turn into folder",
+    toFolderHint: "Makes the page a folder of Home, its first key then goes back",
+    noRoomForBack: "“{page}” is full: the back key needs a place. Clear a key first.",
+    deleteFolder: "Delete folder",
+    deletePage: "Delete page",
+    confirmDeleteFolder: "Delete the folder “{name}” with all its keys and subfolders?",
+    confirmDeletePage: "Delete the page “{name}” with all its keys and folders?",
     showOnDeck: "Show on deck",
     shownOnDeck: "Shown on deck",
     hint: "Click a key to edit it, drag it to move it (also onto another page). Preview uses live states.",
@@ -1435,10 +1455,11 @@ class StreamAssistantPanel extends HTMLElement {
     }
   }
 
-  _addFolder() {
-    const name = prompt(this.t.folderName);
+  // A folder below the current page, or a top-level page (parent null, no back key)
+  _addPage(parent) {
+    const name = prompt(parent ? this.t.folderName : this.t.pageName);
     if (!name) return;
-    const page = { id: newId(), name: name.slice(0, 40), parent: this.pageId, keys: {} };
+    const page = { id: newId(), name: name.slice(0, 40), parent, keys: {} };
     this.draft.pages.push(page);
     this.pageId = page.id;
     this.selected = null;
@@ -1454,8 +1475,46 @@ class StreamAssistantPanel extends HTMLElement {
     this._renderTabs();
   }
 
+  // Folder: becomes a top-level page. Page: becomes a folder of the root page, and what is
+  // on its first key moves to the first free place, as the back key would hide it.
+  _convertPage() {
+    const page = this.page;
+    if (page.id === ROOT_PAGE) return;
+    if (page.parent) {
+      page.parent = null;
+    } else {
+      if (page.keys["0"]) {
+        const free = this._freePlace(page, false, 1);
+        if (free === null) {
+          this.message = this.t.noRoomForBack.replace("{page}", () => page.name);
+          this._renderStatus();
+          return;
+        }
+        page.keys[String(free)] = page.keys["0"];
+        delete page.keys["0"];
+      }
+      page.parent = ROOT_PAGE;
+    }
+    this.selected = null;
+    this._changed();
+    this._renderAll();
+  }
+
+  // The first empty key (or dial) of a page, null when it is full
+  _freePlace(page, dial, first = 0) {
+    const model = this.info?.model;
+    const controls = this._controls(page, dial);
+    const count = dial ? model?.dials : model?.key_count;
+    for (let n = first; n < (count || 0); n += 1) {
+      if (!controls[String(n)]) return n;
+    }
+    return null;
+  }
+
   _deletePage() {
-    if (this.page.id === ROOT_PAGE || !confirm(this.t.confirmDelete)) return;
+    if (this.page.id === ROOT_PAGE) return;
+    const question = this.page.parent ? this.t.confirmDeleteFolder : this.t.confirmDeletePage;
+    if (!confirm(question.replace("{name}", () => this.page.name))) return;
     const doomed = new Set([this.page.id]);
     let grew = true;
     while (grew) {
@@ -1657,12 +1716,8 @@ class StreamAssistantPanel extends HTMLElement {
     if (!target || !model) return;
     const dial = isDial(sel);
     const controls = this._controls(target, dial);
-    const count = dial ? model.dials : model.key_count;
     // In folders the first key always goes back
-    let free = null;
-    for (let n = !dial && target.parent ? 1 : 0; n < count && free === null; n += 1) {
-      if (!controls[String(n)]) free = n;
-    }
+    const free = this._freePlace(target, dial, !dial && target.parent ? 1 : 0);
     if (free === null) {
       const name = target.id === ROOT_PAGE ? this.t.root : target.name;
       this.message = this.t.pageFull.replace("{page}", name);
@@ -2032,17 +2087,20 @@ class StreamAssistantPanel extends HTMLElement {
         const active = p.id === this.pageId;
         const onDeck = !this.isTemplate && p.id === this.info?.current_page;
         const name = p.id === ROOT_PAGE ? t.root : p.name;
-        const icon = p.parent ? `<ha-icon icon="mdi:folder-outline"></ha-icon>` : `<ha-icon icon="mdi:home-outline"></ha-icon>`;
+        const icon = p.id === ROOT_PAGE ? "home-outline" : p.parent ? "folder-outline" : "file-outline";
         return `<button class="tab ${active ? "active" : ""}" data-role="page" data-page="${esc(p.id)}" style="--depth:${this._pageDepth(p)}">
-          ${icon}<span>${esc(name)}</span>${onDeck ? `<span class="dot" title="${esc(t.shownOnDeck)}"></span>` : ""}
+          <ha-icon icon="mdi:${icon}"></ha-icon><span>${esc(name)}</span>${onDeck ? `<span class="dot" title="${esc(t.shownOnDeck)}"></span>` : ""}
         </button>`;
       })
       .join("");
-    const isFolder = this.page && this.page.id !== ROOT_PAGE;
+    const removable = this.page && this.page.id !== ROOT_PAGE;
+    const deleteText = this.page?.parent ? t.deleteFolder : t.deletePage;
+    const [convertText, convertHint] = this.page?.parent ? [t.toPage, t.toPageHint] : [t.toFolder, t.toFolderHint];
     tabs.innerHTML = `${pages}
       <button class="tab add" data-role="add-folder">${t.newFolder}</button>
+      <button class="tab add" data-role="add-page" title="${esc(t.newPageHint)}">${t.newPage}</button>
       <span class="spacer"></span>
-      ${isFolder ? `<button class="btn small" data-role="rename">${t.rename}</button><button class="btn small danger" data-role="delete-page">${t.deletePage}</button>` : ""}
+      ${removable ? `<button class="btn small" data-role="rename">${t.rename}</button><button class="btn small" data-role="convert-page" title="${esc(convertHint)}">${convertText}</button><button class="btn small danger" data-role="delete-page">${deleteText}</button>` : ""}
       ${this.isTemplate ? "" : `<button class="btn small" data-role="show">${this.pageId === this.info?.current_page ? t.shownOnDeck : t.showOnDeck}</button>`}`;
   }
 
@@ -2735,9 +2793,13 @@ class StreamAssistantPanel extends HTMLElement {
       this._renderForm();
       this._schedulePreview(0);
     } else if (role === "add-folder") {
-      this._addFolder();
+      this._addPage(this.pageId);
+    } else if (role === "add-page") {
+      this._addPage(null);
     } else if (role === "rename") {
       this._renamePage();
+    } else if (role === "convert-page") {
+      this._convertPage();
     } else if (role === "delete-page") {
       this._deletePage();
     } else if (role === "show") {

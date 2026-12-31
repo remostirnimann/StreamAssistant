@@ -93,7 +93,8 @@
 - Import of Elgato Stream Deck app profiles as templates (Home Assistant plugin keys,
   folders, pages, images of converted keys; report of what was not taken over) — next
   release. Possible follow-ups: multi actions with several Home Assistant steps (needs
-  action sequences in the layout), top-level pages without a back key, other Home
+  action sequences in the layout), the pages of a profile as pages without a back
+  key (the layout and the editor have them; the import still makes folders), other Home
   Assistant plugins once their settings are known
 
 ## Later
