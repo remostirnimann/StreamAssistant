@@ -21,7 +21,7 @@ wsl.exe -d Ubuntu -- bash -lc 'cd /mnt/d/Projekte/StreamAssistant && ~/.venvs/st
 wsl.exe -d Ubuntu -- bash -lc 'cd /mnt/d/Projekte/StreamAssistant && ~/.venvs/streamassistant/bin/ruff check --fix . && ~/.venvs/streamassistant/bin/ruff format .'
 ```
 
-The tests run the simulated dock (`scripts/fake_dock.py`, fixed port 5343) and `tests/fake_bridge.py` as real servers on 127.0.0.1. `tests/common.py` holds the entry helpers and `wait_for`. The autouse fixture `release_published` (`tests/conftest.py`) pretends every bridge release exists on GitHub, so no test goes to the network (`releases.py` looks releases up before the bridge update is offered).
+The tests run the simulated dock (`scripts/fake_dock.py`, fixed port 5343; `DECKS` holds the MK.2, + and + XL it can carry) and `tests/fake_bridge.py` as real servers on 127.0.0.1. `tests/common.py` holds the entry helpers and `wait_for`. The autouse fixture `release_published` (`tests/conftest.py`) pretends every bridge release exists on GitHub, so no test goes to the network (`releases.py` looks releases up before the bridge update is offered).
 
 Quick checks without HA use the Windows venv (`.venv`, Python 3.13 with Pillow, zeroconf and aiohttp):
 
@@ -98,6 +98,7 @@ It never talks to hardware directly, only through a `DeckTransport` (`transport.
 **Capabilities, not models.** `capabilities.py` `DeckCapabilities` (grid, key size, format, rotation, dials, touch strip) is what layout, rendering, templates and the editor use:
 - Elgato models are mapped to it in the transport.
 - Free grids have ids like `grid_5x3`, with dials `grid_4x2_d4` (virtual panels, templates, bridge decks).
+- `rotation` turns key and strip images for the dock; bridge decks always have 0, because the bridge turns images itself.
 - The render cache key includes the key size, because grid ids are shared across sizes.
 
 **Entry kinds** (`CONF_KIND`), set up in `__init__.py`:

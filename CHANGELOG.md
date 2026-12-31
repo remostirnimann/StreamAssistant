@@ -20,6 +20,16 @@ the same version. Versions before 0.8.0b1 were not released.
   times between them.
 - The Elgato import takes over multi actions with several Home Assistant steps, including
   their delays.
+- Stream Deck + and Stream Deck + XL on the Network Dock: keys, dials (turn and push) and the
+  touch strip (images, tap, hold, swipe). Both are tested on real hardware.
+  The + XL can also be chosen for templates, and the Elgato import suggests it for profiles of
+  its size.
+
+### Changed
+
+- The README and the documentation no longer call Stream Assistant a beta. The README lists
+  all models tested on real hardware so far, and *Devices and status* no longer shows the
+  bridge's installers and tray icon as planned.
 
 ### Fixed
 

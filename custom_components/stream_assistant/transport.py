@@ -92,7 +92,7 @@ class DeckTransport(ABC):
         """Show an image (already encoded for the deck's capabilities) on a key."""
 
     def set_touch_image(self, x: int, y: int, width: int, height: int, image: bytes) -> None:
-        """Show an upright JPEG on an area of the touch strip."""
+        """Show an image (already encoded for the deck's capabilities) on an area of the touch strip."""
         raise TransportError("This deck has no touch strip")
 
     def set_screen_image(self, image: bytes) -> None:
@@ -121,6 +121,9 @@ class NetworkDockTransport(DeckTransport):
         self._client.on_deck_connected = self._on_deck_connected
         self._client.on_deck_disconnected = self._on_deck_disconnected
         self._client.on_key = self._on_key
+        self._client.on_dial = self._on_dial
+        self._client.on_dial_press = self._on_dial_press
+        self._client.on_touch = self._on_touch
 
     # Callbacks from the dock client
 
@@ -150,6 +153,18 @@ class NetworkDockTransport(DeckTransport):
     def _on_key(self, index: int, pressed: bool) -> None:
         if self.on_key:
             self.on_key(index, pressed)
+
+    def _on_dial(self, index: int, delta: int) -> None:
+        if self.on_dial:
+            self.on_dial(index, delta)
+
+    def _on_dial_press(self, index: int, pressed: bool) -> None:
+        if self.on_dial_press:
+            self.on_dial_press(index, pressed)
+
+    def _on_touch(self, event: TouchEvent) -> None:
+        if self.on_touch:
+            self.on_touch(event)
 
     # DeckTransport
 
@@ -191,6 +206,13 @@ class NetworkDockTransport(DeckTransport):
         """Show a JPEG on a key."""
         try:
             self._client.set_key_image(index, image)
+        except CoraError as err:
+            raise TransportError(str(err)) from err
+
+    def set_touch_image(self, x: int, y: int, width: int, height: int, image: bytes) -> None:
+        """Show a JPEG on an area of the touch strip."""
+        try:
+            self._client.set_touch_image(x, y, width, height, image)
         except CoraError as err:
             raise TransportError(str(err)) from err
 
