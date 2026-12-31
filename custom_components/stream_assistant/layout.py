@@ -24,6 +24,8 @@ KEY:
       "text_color": null,               # null = automatic contrast
       "font_size": null,
       "image": null,                    # path on the HA host
+      "picture": false,                 # show the entity's picture (camera, album art, person, image)
+      "picture_interval": 10,           # seconds between two snapshots of a camera
       "short": ACTION,
       "long": ACTION,
       "rules": [RULE, ...],              # conditional style, the first that matches applies
@@ -99,6 +101,8 @@ OPERATOR_IS_NOT = "is_not"
 OPERATOR_ABOVE = "above"
 OPERATOR_BELOW = "below"
 MAX_RULES = 8
+# Seconds between two snapshots of a camera
+DEFAULT_PICTURE_INTERVAL = 10
 # Title and second line; long enough for a Jinja template
 MAX_TEXT = 255
 
@@ -146,6 +150,8 @@ KEY_SCHEMA = vol.Schema(
         vol.Optional("text_color", default=None): vol.Any(None, HEX_COLOR),
         vol.Optional("font_size", default=None): vol.Any(None, vol.All(int, vol.Range(min=6, max=96))),
         vol.Optional("image", default=None): vol.Any(None, cv.string),
+        vol.Optional("picture", default=False): bool,
+        vol.Optional("picture_interval", default=DEFAULT_PICTURE_INTERVAL): vol.All(int, vol.Range(min=2, max=3600)),
         vol.Optional("short", default=lambda: {"type": ACTION_NONE}): ACTION_SCHEMA,
         vol.Optional("long", default=lambda: {"type": ACTION_NONE}): ACTION_SCHEMA,
         vol.Optional("rules", default=list): vol.All([RULE_SCHEMA], vol.Length(max=MAX_RULES)),

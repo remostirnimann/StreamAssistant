@@ -40,7 +40,10 @@ actions:
       entity_id: scene.movie_night
 ```
 
-<!-- TODO image: images/ha-automation-event.png – optional: automation editor with a state trigger on a key's event entity (list: docs/images/README.md) -->
+In the automation editor, choose the key's event entity as the trigger and *Event type* as
+the condition:
+
+![An automation that turns all lights off on a long press](images/ha-automation-event.png)
 
 A dial turned to the right, as many times as it was turned:
 

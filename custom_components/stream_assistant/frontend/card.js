@@ -308,7 +308,8 @@ class StreamAssistantCardEditor extends HTMLElement {
   }
 }
 
-if (!customElements.get(CARD_TYPE)) {
+function register() {
+  if (customElements.get(CARD_TYPE)) return;
   customElements.define(CARD_TYPE, StreamAssistantCard);
   customElements.define(`${CARD_TYPE}-editor`, StreamAssistantCardEditor);
   window.customCards = window.customCards || [];
@@ -316,3 +317,8 @@ if (!customElements.get(CARD_TYPE)) {
   const t = texts({ language: document.querySelector("home-assistant")?.hass?.language || navigator.language });
   window.customCards.push({ type: CARD_TYPE, name: t.name, description: t.description, preview: false });
 }
+
+// Home Assistant replaces the element registry while it starts and does not know elements
+// defined before that: wait for its app when this file is faster
+if (document.querySelector("home-assistant")) customElements.whenDefined("home-assistant").then(register);
+else register();

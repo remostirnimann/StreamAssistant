@@ -48,6 +48,8 @@ class DeckTransport(ABC):
         self.on_touch: Callable[[TouchEvent], None] | None = None
         self.on_button: Callable[[int, bool], None] | None = None
         self.on_nfc: Callable[[str], None] | None = None
+        # Someone looks at a deck nobody was looking at (see `watched`)
+        self.on_watched: Callable[[], None] | None = None
 
     @property
     @abstractmethod
@@ -63,6 +65,11 @@ class DeckTransport(ABC):
     def deck_connected(self) -> bool:
         """A deck is connected and accepts commands."""
         return self.deck is not None
+
+    @property
+    def watched(self) -> bool:
+        """Someone can see the deck: cameras are only asked for new pictures then."""
+        return self.deck_connected
 
     @abstractmethod
     def hub_info(self) -> dict[str, Any]:
@@ -240,6 +247,11 @@ class VirtualTransport(DeckTransport):
         """The panel while running."""
         return self._deck if self._running else None
 
+    @property
+    def watched(self) -> bool:
+        """A card shows the panel."""
+        return bool(self._listeners)
+
     def hub_info(self) -> dict[str, Any]:
         """No hub facts."""
         return {"host": None}
@@ -273,7 +285,10 @@ class VirtualTransport(DeckTransport):
 
     def subscribe(self, listener: PanelListener) -> Callable[[], None]:
         """Call listener on every change until the returned function is called."""
+        first = not self._listeners
         self._listeners.add(listener)
+        if first and self.on_watched:
+            self.on_watched()
         return lambda: self._listeners.discard(listener)
 
     def press(self, index: int, pressed: bool) -> None:

@@ -25,6 +25,7 @@ from .layout import (
     SECOND_LINE_STATE,
     SECOND_LINE_TEXT,
 )
+from .pictures import picture_store
 from .render import KeyVisual
 
 _LOGGER = logging.getLogger(__name__)
@@ -441,6 +442,7 @@ def apply_rules(hass: HomeAssistant, control: dict[str, Any], visual: KeyVisual)
                 foreground=rule.get("text_color") or visual.foreground,
                 icon=_icon_name(rule.get("icon")) or visual.icon,
                 blink=bool(rule.get("blink")),
+                frame=visual.picture is not None and bool(rule.get("color")),
             )
     return visual
 
@@ -449,7 +451,7 @@ def blink_dimmed(visual: KeyVisual) -> KeyVisual:
     """The dark half of a blinking key: the same key with its background faded towards black."""
     colour = visual.background.lstrip("#")
     dimmed = "#" + "".join(f"{int(int(colour[i : i + 2], 16) * BLINK_DIM):02x}" for i in (0, 2, 4))
-    return dataclasses.replace(visual, background=dimmed, blink=False)
+    return dataclasses.replace(visual, background=dimmed, blink=False, dimmed=visual.picture is not None)
 
 
 def page_dial_visual(hass: HomeAssistant, page: dict[str, Any], index: int) -> KeyVisual:
@@ -533,14 +535,17 @@ def key_visual(hass: HomeAssistant, key: dict[str, Any] | None) -> KeyVisual:
     if second == SECOND_LINE_NONE:
         subtitle = ""
 
+    # Until the picture is there (or while there is none, e.g. nothing plays) the key looks as usual
+    picture = picture_store(hass).get(state) if key.get("picture") else None
     visual = KeyVisual(
         title=title,
         subtitle=subtitle,
-        icon=icon,
+        icon=icon if picture is None else None,
         background=key["on_color"] if active else key["off_color"],
         foreground=key.get("text_color"),
         font_size=key.get("font_size"),
         image=key.get("image"),
         ticking=ticking,
+        picture=picture,
     )
     return apply_rules(hass, key, visual)

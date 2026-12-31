@@ -22,7 +22,7 @@ A virtual panel needs no bridge and no hardware.
 
 ![A virtual panel on a dashboard](images/card-virtual-panel.png)
 
-<!-- TODO image: images/ha-card-picker.png – Add card dialog with the Stream Assistant panel card and its editor (list: docs/images/README.md) -->
+![The card's settings with a live preview](images/ha-card-picker.png)
 
 <!-- TODO image: images/photo-wall-tablet.jpg – photo, optional: a wall tablet showing a virtual panel (list: docs/images/README.md) -->
 
