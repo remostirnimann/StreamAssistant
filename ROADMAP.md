@@ -62,9 +62,9 @@
 
 ## After 1.0.0
 
-- **Pictures on keys**: camera snapshots (refreshed, e.g. the doorbell), the media
+- ~~**Pictures on keys**~~: camera snapshots (refreshed, e.g. the doorbell), the media
   player's album art, person and `image` entities.
-- **More press types**: double press, sequences of actions in one key (also needed for
+- ~~**More press types**~~: double press, sequences of actions in one key (also needed for
   Elgato multi actions with several Home Assistant steps).
 - **Pages by state or time**, without an automation: a page shown while a condition holds
   (night, film playing), returning afterwards.
@@ -79,7 +79,8 @@
   the bridge; the protocol already describes image keys, colour-only keys, dials and touch.
   The integration handles dials and touch strips; colour-only keys are still skipped with
   a warning.
-- **More Elgato models**: Stream Deck + XL. The Studio can also be reached over the network
+- **More Elgato models**: Stream Deck + XL on the bridge (USB; the Network Dock has it), Neo
+  on the Network Dock. The Studio can also be reached over the network
   (like the Network Dock); not used yet.
 
 ## Done

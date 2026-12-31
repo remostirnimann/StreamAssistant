@@ -34,13 +34,14 @@ from .fake_bridge import BRIDGE_ID, BRIDGE_NAME, FakeBridge
 # The simulated dock lives in scripts/ so it can also run on its own
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from fake_dock import DECK_SERIAL, DOCK_SERIAL, MK2_PID, FakeDock
+from fake_dock import DECK_SERIAL, DECKS, DOCK_SERIAL, FakeDock
 
 DOCK_PORT = 5343
 # Seconds between checks in wait_for
 WAIT_STEP = 0.02
 
 __all__ = [
+    "DECKS",
     "DECK_SERIAL",
     "DOCK_PORT",
     "DOCK_SERIAL",
@@ -78,8 +79,8 @@ def entity_id(hass: HomeAssistant, domain: str, unique_id: str) -> str:
     return found
 
 
-def dock_entry() -> MockConfigEntry:
-    """Entry for the simulated dock."""
+def dock_entry(deck: str = "mk2") -> MockConfigEntry:
+    """Entry for the simulated dock, last seen with this deck."""
     return MockConfigEntry(
         domain=DOMAIN,
         title=f"Stream Deck MK.2 ({DOCK_SERIAL})",
@@ -88,8 +89,8 @@ def dock_entry() -> MockConfigEntry:
             "host": "127.0.0.1",
             "mac": None,
             CONF_DOCK_SERIAL: DOCK_SERIAL,
-            CONF_DECK_SERIAL: DECK_SERIAL,
-            CONF_DECK_PRODUCT_ID: MK2_PID,
+            CONF_DECK_SERIAL: DECKS[deck].serial,
+            CONF_DECK_PRODUCT_ID: DECKS[deck].product_id,
         },
     )
 

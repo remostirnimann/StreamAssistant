@@ -66,6 +66,12 @@ the key briefly before dragging it. Nothing is stored until you save.
   `entity_id` is the key's own entity, so `{{ state_attr(entity_id, 'temperature') }}°`
   works on any key. The key is drawn again when an entity the template reads changes;
   templates with `now()` once a minute. A template that fails shows *Template error*.
+- **Picture:** for cameras, media players, people, `image` entities and everything else
+  that has a picture in Home Assistant, *Show the entity's picture* fills the key with it:
+  the camera image, the album art of what is playing, the person's photo. The title and
+  second line move to the lower edge; a single space as the title hides it. While there is
+  no picture (nothing plays, the camera does not answer), the key looks as usual. See
+  [Pictures on keys](#pictures-on-keys).
 - **Colours:** background when on, when off, and the text colour (automatic: black or white,
   whatever is readable).
 
@@ -96,7 +102,7 @@ line.
 
 ![Two rules: red and blinking while the window is open, blue below 18 °C](images/editor-rules.png)
 
-**Actions** for a **short press** and a **long press** (held 0.5 s):
+**Actions** for a **short press**, a **double press** and a **long press** (held 0.5 s):
 
 | Action | What it does |
 |---|---|
@@ -105,9 +111,13 @@ line.
 | Open folder / page | Shows another page |
 | Back | Back to the page above |
 | Call action | Any Home Assistant action, e.g. `light.turn_on`, with a target entity and data as JSON, e.g. `{"brightness_pct": 40}`. To always switch a media player on and off, use `media_player.toggle` |
+| Several actions in a row | A sequence of the actions above, with waiting times between them ([below](#several-actions-in-a-row)) |
 
 When a key has no long-press action, its short press runs **as the key goes down**, which
 feels instant. With a long-press action, the short press runs on release before 0.5 s.
+With a double-press action, a short press also waits 0.35 s for a possible second one, so
+only the action that is meant runs. Leave the double press at *None* on keys that should
+react at once.
 
 **Ask for confirmation** protects keys that should not run by accident, such as a garage
 door, an alarm or a lock. The first press only arms the key: it turns yellow and shows
@@ -120,10 +130,48 @@ presses as usual.
 **Run** next to an action does it now, exactly like a press on the deck (events and action),
 also with unsaved changes. **Clear key** empties the key.
 
+### Several actions in a row
+
+*Several actions in a row* turns one press into a sequence: add up to 50 steps, move them up
+or delete them, and choose *Wait* for a pause of 0.1 s to 1 hour. An action that is
+already chosen becomes the first step.
+
+- A step starts when the one before is done, for example to select a receiver's source once
+  it is on. An action that takes longer than 10 seconds goes on in the background.
+- A step that fails is noted in the log; the others still run.
+- Pressing again while the sequence runs starts it over. *Turn on light, wait 300 s, turn
+  off light* therefore works as a stairway light: every press extends the time.
+- A restart of Home Assistant ends a running sequence. For anything that has to survive that,
+  or needs conditions, call a script.
+
+Dials run sequences when pushed or tapped, not when turned.
+
+![A double press that runs several actions, with a wait in between](images/editor-sequence.png)
+
+## Pictures on keys
+
+![Keys with a camera, album art and a person](images/keys-pictures.png)
+
+- **Cameras** send a new image every 10 seconds; *New camera image* changes that from every
+  2 seconds to every 15 minutes. Choose a long interval for battery cameras, because every
+  image wakes them. Cameras are only asked while the key can be seen: its page is shown,
+  the display is lit and, for virtual panels, a dashboard shows the card.
+- **Album art, people and `image` entities** change when Home Assistant reports a new
+  picture.
+- A **conditional style** rule draws its colour as a frame around the picture and its icon
+  on top of it, for example a red frame and a bell while someone rings. A blinking key
+  darkens the picture.
+- On the **touch strip**, the picture takes the place of the icon.
+- Pressing a new camera, person or image key does nothing until you choose an action, for
+  example a page with the lights at the door.
+
+Everyone who can open a dashboard with a virtual panel sees the pictures on its keys, also
+those of cameras that are not on their own dashboards.
+
 ## Dials and touch strip
 
-Decks with dials (Stream Deck +, Studio, virtual decks with dials) show them below the keys;
-the Stream Deck + also shows its touch strip, one part above each dial. Click a dial or its
+Decks with dials (Stream Deck +, + XL, Studio, virtual decks with dials) show them below the keys;
+the Stream Deck + and + XL also show their touch strip, one part above each dial. Click a dial or its
 part of the strip to edit it.
 
 ![A dial of a Stream Deck + in the editor](images/editor-dial.png)
@@ -155,9 +203,9 @@ What *Adjust the entity* changes:
 | Select, input select | Next / previous option | – |
 
 Fast turning is collected into one change, so the light or player is not flooded with
-commands. **Push or tap** and **Long push or hold** are the short and long actions, run by
-pushing the dial or by tapping or holding its part of the touch strip. Test buttons run
-both directions and both pushes.
+commands. **Push or tap**, **Double push or tap** and **Long push or hold** are the short,
+double and long actions, run by pushing the dial or by tapping or holding its part of the
+touch strip. Test buttons run both directions and all pushes.
 
 Swiping the touch strip fires events only (see [Automations](automations.md)).
 

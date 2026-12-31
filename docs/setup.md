@@ -83,9 +83,9 @@ Per deck (the names follow the device; you can rename them):
 
 | Entity | What it does |
 |---|---|
-| `event.<deck>_key_<n>` | One per key. Fires `pressed`, `released`, `short_press` and `long_press` (after 0.5 s) |
-| `event.<deck>_dial_<n>` | One per dial (Stream Deck +, Studio). Fires `rotate_left` / `rotate_right` (with `steps`) and the press events |
-| `event.<deck>_touch_strip` | Stream Deck +: `tap`, `long_press`, `swipe_left`, `swipe_right`, with position and the dial below it |
+| `event.<deck>_key_<n>` | One per key. Fires `pressed`, `released`, `short_press`, `long_press` (after 0.5 s) and `double_press` |
+| `event.<deck>_dial_<n>` | One per dial (Stream Deck +, + XL, Studio). Fires `rotate_left` / `rotate_right` (with `steps`) and the press events |
+| `event.<deck>_touch_strip` | Stream Deck +, + XL: `tap`, `long_press`, `swipe_left`, `swipe_right`, with position and the dial below it |
 | `event.<deck>_page_button_<n>` | Stream Deck Neo: the two page buttons, press events |
 | `number.<deck>_brightness` | Brightness in percent, restored after restarts (not for decks without a display, such as the Pedal) |
 | `binary_sensor.<deck>_connected` | Whether the deck is connected (not for virtual panels) |

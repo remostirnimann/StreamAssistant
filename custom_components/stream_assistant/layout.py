@@ -24,8 +24,11 @@ KEY:
       "text_color": null,               # null = automatic contrast
       "font_size": null,
       "image": null,                    # path on the HA host
+      "picture": false,                 # show the entity's picture (camera, album art, person, image)
+      "picture_interval": 10,           # seconds between two snapshots of a camera
       "short": ACTION,
       "long": ACTION,
+      "double": ACTION,                 # with one, a short press waits for a possible second one
       "rules": [RULE, ...],              # conditional style, the first that matches applies
       "confirm": false                   # press again within 3 s before an action runs
     }
@@ -44,7 +47,7 @@ RULE (changes how a key looks while a condition holds):
 
 DIAL (a rotary encoder and its part of the touch strip above it):
     KEY fields: what the strip segment shows; "short" / "long" run on pushing the
-    dial and on tapping / holding its segment, plus
+    dial and on tapping / holding its segment ("double" on doing so twice), plus
     {
       "rotate": "adjust",               # none | adjust | actions
       "step": null,                     # adjust: change per detent, null = the entity's default
@@ -60,10 +63,15 @@ ACTION:
     {"type": "action", "action": "light.turn_on", "data": {...}, "target": {...}}
     {"type": "page", "page": "<page id>"}
     {"type": "back"}
+    {"type": "sequence", "steps": [STEP, ...]}       # not for "left" / "right"
+
+STEP: one of the actions above except "none" and "sequence", or
+    {"type": "delay", "seconds": 1.5}
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 import copy
 import secrets
 from typing import Any
@@ -79,6 +87,8 @@ ACTION_DEFAULT = "default"
 ACTION_CALL = "action"
 ACTION_PAGE = "page"
 ACTION_BACK = "back"
+ACTION_SEQUENCE = "sequence"
+ACTION_DELAY = "delay"
 
 ROTATE_NONE = "none"
 ROTATE_ADJUST = "adjust"
@@ -99,6 +109,12 @@ OPERATOR_IS_NOT = "is_not"
 OPERATOR_ABOVE = "above"
 OPERATOR_BELOW = "below"
 MAX_RULES = 8
+MAX_STEPS = 50
+# Seconds a sequence can wait between two steps
+MIN_DELAY = 0.1
+MAX_DELAY = 3600
+# Seconds between two snapshots of a camera
+DEFAULT_PICTURE_INTERVAL = 10
 # Title and second line; long enough for a Jinja template
 MAX_TEXT = 255
 
@@ -117,17 +133,39 @@ RULE_SCHEMA = vol.Schema(
     }
 )
 
-ACTION_SCHEMA = vol.Schema(
+_RUNNABLE = (
+    {vol.Required("type"): ACTION_BACK},
+    {vol.Required("type"): ACTION_DEFAULT, vol.Required("entity_id"): cv.entity_id},
+    {
+        vol.Required("type"): ACTION_CALL,
+        vol.Required("action"): cv.service,
+        vol.Optional("data", default=dict): dict,
+        vol.Optional("target", default=dict): dict,
+    },
+    {vol.Required("type"): ACTION_PAGE, vol.Required("page"): cv.string},
+)
+
+STEP_SCHEMA = vol.Schema(
     vol.Any(
-        {vol.Required("type"): vol.In([ACTION_NONE, ACTION_BACK])},
-        {vol.Required("type"): ACTION_DEFAULT, vol.Required("entity_id"): cv.entity_id},
+        *_RUNNABLE,
         {
-            vol.Required("type"): ACTION_CALL,
-            vol.Required("action"): cv.service,
-            vol.Optional("data", default=dict): dict,
-            vol.Optional("target", default=dict): dict,
+            vol.Required("type"): ACTION_DELAY,
+            vol.Required("seconds"): vol.All(vol.Coerce(float), vol.Range(min=MIN_DELAY, max=MAX_DELAY)),
         },
-        {vol.Required("type"): ACTION_PAGE, vol.Required("page"): cv.string},
+    )
+)
+
+ACTION_SCHEMA = vol.Schema(vol.Any({vol.Required("type"): ACTION_NONE}, *_RUNNABLE))
+
+# What a press runs: one action, or several in a row
+PRESS_SCHEMA = vol.Schema(
+    vol.Any(
+        {vol.Required("type"): ACTION_NONE},
+        *_RUNNABLE,
+        {
+            vol.Required("type"): ACTION_SEQUENCE,
+            vol.Required("steps"): vol.All([STEP_SCHEMA], vol.Length(min=1, max=MAX_STEPS)),
+        },
     )
 )
 
@@ -146,8 +184,11 @@ KEY_SCHEMA = vol.Schema(
         vol.Optional("text_color", default=None): vol.Any(None, HEX_COLOR),
         vol.Optional("font_size", default=None): vol.Any(None, vol.All(int, vol.Range(min=6, max=96))),
         vol.Optional("image", default=None): vol.Any(None, cv.string),
-        vol.Optional("short", default=lambda: {"type": ACTION_NONE}): ACTION_SCHEMA,
-        vol.Optional("long", default=lambda: {"type": ACTION_NONE}): ACTION_SCHEMA,
+        vol.Optional("picture", default=False): bool,
+        vol.Optional("picture_interval", default=DEFAULT_PICTURE_INTERVAL): vol.All(int, vol.Range(min=2, max=3600)),
+        vol.Optional("short", default=lambda: {"type": ACTION_NONE}): PRESS_SCHEMA,
+        vol.Optional("long", default=lambda: {"type": ACTION_NONE}): PRESS_SCHEMA,
+        vol.Optional("double", default=lambda: {"type": ACTION_NONE}): PRESS_SCHEMA,
         vol.Optional("rules", default=list): vol.All([RULE_SCHEMA], vol.Length(max=MAX_RULES)),
         # Press again within CONFIRM_SECONDS before the action runs (garage door, alarm, locks)
         vol.Optional("confirm", default=False): bool,
@@ -163,8 +204,8 @@ DIAL_SCHEMA = KEY_SCHEMA.extend(
     }
 )
 
-# Action slots of keys and dials that can link to pages
-ACTION_SLOTS = ("short", "long", "left", "right")
+# Action slots of keys and dials
+ACTION_SLOTS = ("short", "long", "double", "left", "right")
 
 PAGE_SCHEMA = vol.Schema(
     {
@@ -177,6 +218,14 @@ PAGE_SCHEMA = vol.Schema(
 )
 
 LAYOUT_SCHEMA = vol.Schema({vol.Required("pages"): [PAGE_SCHEMA]})
+
+
+def iter_actions(control: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    """All actions of a key or dial, with the steps of its sequences."""
+    for slot in ACTION_SLOTS:
+        if action := control.get(slot):
+            yield action
+            yield from action.get("steps", ())
 
 
 def new_page_id() -> str:
@@ -209,9 +258,8 @@ def validate_layout(data: Any, key_count: int | None, dial_count: int | None = N
             for index, control in controls.items():
                 if count is not None and int(index) >= count:
                     raise vol.Invalid(f"Page {page['name']}: {kind} {int(index) + 1} does not exist")
-                for slot in ACTION_SLOTS:
-                    action = control.get(slot)
-                    if action and action["type"] == ACTION_PAGE and action["page"] not in ids:
+                for action in iter_actions(control):
+                    if action["type"] == ACTION_PAGE and action["page"] not in ids:
                         raise vol.Invalid(f"Page {page['name']}: {kind} {int(index) + 1} links to an unknown page")
     return layout
 

@@ -16,8 +16,11 @@ const DEFAULT_KEY = () => ({
   text_color: null,
   font_size: null,
   image: null,
+  picture: false,
+  picture_interval: 10,
   short: { type: "none" },
   long: { type: "none" },
+  double: { type: "none" },
 });
 // A dial: what its part of the touch strip shows (key fields), push/tap (short/long) and turning
 const DEFAULT_DIAL = () => ({
@@ -27,6 +30,11 @@ const DEFAULT_DIAL = () => ({
   left: { type: "none" },
   right: { type: "none" },
 });
+// Entities that are mostly a picture: shown right away, and pressing them has no obvious action
+const PICTURE_DOMAINS = ["camera", "image", "person"];
+const PICTURE_INTERVALS = [2, 5, 10, 30, 60, 300, 900];
+// While pictures are shown, the preview is asked for again this often
+const PICTURE_PREVIEW_MS = 10000;
 // Entities a dial can adjust directly (actions.py), with the unit of a step
 const ADJUSTABLE = {
   light: "%",
@@ -42,6 +50,10 @@ const ADJUSTABLE = {
 // Selection: a key index (number) or "d<index>" for a dial
 const isDial = (sel) => typeof sel === "string";
 const MAX_RULES = 8;
+// Actions of keys and dials; "left" / "right" are dials only and cannot be sequences
+const PRESS_SLOTS = ["short", "double", "long"];
+const ACTION_SLOTS = [...PRESS_SLOTS, "left", "right"];
+const MAX_STEPS = 50;
 const DEFAULT_RULE = () => ({ entity_id: null, attribute: null, operator: "is", value: "on", color: "#c62828", text_color: null, icon: null, blink: false });
 const dialIndex = (sel) => Number(sel.slice(1));
 
@@ -76,6 +88,11 @@ const T = {
     confirm: "Bestätigung verlangen",
     confirmHint: "Die Aktion läuft erst, wenn die Taste innerhalb von 3 s nochmals gedrückt wird. So lange zeigt sie «Sicher?». Für Garagentor, Alarmanlage, Schlösser.",
     templateHint: "Titel und eigener Text können Templates wie in Home Assistant enthalten, z. B. {{ states('sensor.aussen') }} °C. entity_id ist die Entität der Taste.",
+    picture: "Bild der Entity zeigen",
+    pictureHint: "Kamerabild, Albumcover, Person oder Bild füllt die Taste; der Text steht unten. Ein Leerzeichen als Titel blendet ihn aus.",
+    pictureInterval: "Neues Kamerabild",
+    everySeconds: "alle {n} s",
+    everyMinutes: "alle {n} min",
     icon: "Icon",
     iconHint: "z. B. mdi:lightbulb, leer = passend zur Entity",
     second: "Zweite Zeile",
@@ -90,6 +107,16 @@ const T = {
     sectionActions: "Aktionen",
     short: "Kurz drücken",
     long: "Lang drücken (ab 0,5 s)",
+    double: "Zweimal drücken",
+    doubleHint: "Ein kurzer Druck wartet dann 0,35 s, ob ein zweiter folgt.",
+    aSequence: "Mehrere Aktionen nacheinander",
+    aDelay: "Warten",
+    seconds: "Sekunden",
+    stepName: "Schritt {n}",
+    stepAdd: "Schritt hinzufügen",
+    stepUp: "Schritt nach oben",
+    stepDelete: "Schritt löschen",
+    sequenceHint: "Die Schritte laufen der Reihe nach; einer, der fehlschlägt, hält die anderen nicht auf. Erneutes Drücken beginnt von vorne.",
     aNone: "Keine",
     aDefault: "Automatisch (passend zur Entity)",
     runs: "Führt aus",
@@ -172,6 +199,7 @@ const T = {
     turnRight: "Nach rechts drehen",
     dialPress: "Drücken oder Antippen",
     dialLong: "Lang drücken oder halten (ab 0,5 s)",
+    dialDouble: "Zweimal drücken oder antippen",
     clearDial: "Drehregler leeren",
     devices: "Geräte",
     templatesGroup: "Vorlagen",
@@ -237,7 +265,7 @@ const T = {
     },
     importReasons: {
       unsupported: "Aktion ohne Gegenstück in Stream Assistant",
-      multi_action: "Multi-Action mit mehreren Schritten",
+      multi_action: "Multi-Action mit anderen Schritten als Home Assistant",
       profile_switch: "Profilwechsel",
       outside: "Passt nicht auf das gewählte Modell",
       no_space: "Kein freies Feld mehr",
@@ -254,7 +282,6 @@ const T = {
       image_missing: "Bild fehlt",
       invalid_entity: "Ungültige Entität",
       image_skipped: "Bild nicht übernommen (Format oder Grösse)",
-      multi_action_step: "Multi-Action: nur der Home-Assistant-Schritt übernommen",
     },
     cols: "Spalten",
     rows: "Zeilen",
@@ -346,6 +373,11 @@ const T = {
     confirm: "Ask for confirmation",
     confirmHint: "The action only runs when the key is pressed again within 3 s; until then it shows “Sure?”. For garage doors, alarms, locks.",
     templateHint: "Title and custom text can contain templates as in Home Assistant, e.g. {{ states('sensor.outside') }} °C. entity_id is the key's entity.",
+    picture: "Show the entity's picture",
+    pictureHint: "The camera image, album art, person or image fills the key, with the text at the bottom. A space as the title hides it.",
+    pictureInterval: "New camera image",
+    everySeconds: "every {n} s",
+    everyMinutes: "every {n} min",
     icon: "Icon",
     iconHint: "e.g. mdi:lightbulb, empty = matching the entity",
     second: "Second line",
@@ -360,6 +392,16 @@ const T = {
     sectionActions: "Actions",
     short: "Short press",
     long: "Long press (0.5 s)",
+    double: "Double press",
+    doubleHint: "A short press then waits 0.35 s for a possible second one.",
+    aSequence: "Several actions in a row",
+    aDelay: "Wait",
+    seconds: "Seconds",
+    stepName: "Step {n}",
+    stepAdd: "Add step",
+    stepUp: "Move step up",
+    stepDelete: "Delete step",
+    sequenceHint: "The steps run in order; one that fails does not stop the others. Pressing again starts over.",
     aNone: "None",
     aDefault: "Automatic (matching the entity)",
     runs: "Runs",
@@ -442,6 +484,7 @@ const T = {
     turnRight: "Turn right",
     dialPress: "Push or tap",
     dialLong: "Long push or hold (0.5 s)",
+    dialDouble: "Double push or tap",
     clearDial: "Clear dial",
     devices: "Devices",
     templatesGroup: "Templates",
@@ -507,7 +550,7 @@ const T = {
     },
     importReasons: {
       unsupported: "Action without a counterpart in Stream Assistant",
-      multi_action: "Multi action with several steps",
+      multi_action: "Multi action with steps other than Home Assistant",
       profile_switch: "Profile switch",
       outside: "Does not fit the chosen model",
       no_space: "No free key left",
@@ -524,7 +567,6 @@ const T = {
       image_missing: "Image missing",
       invalid_entity: "Invalid entity",
       image_skipped: "Image not taken over (format or size)",
-      multi_action_step: "Multi action: only the Home Assistant step taken over",
     },
     cols: "Columns",
     rows: "Rows",
@@ -841,12 +883,25 @@ class StreamAssistantPanel extends HTMLElement {
       this.dialImages = result.dials || [];
       this.previewError = "";
       this._renderDeck();
+      this._followPictures();
     } catch (err) {
       if (request !== this._previewRequest) return;
       // Typing in progress (e.g. half an entity id) keeps the last preview; say why it is not updated
       this.previewError = err.message || String(err);
       this._renderPreviewError();
     }
+  }
+
+  // Camera images change without a state change
+  _followPictures() {
+    clearTimeout(this._pictureTimer);
+    const shown = [...Object.values(this.page?.keys || {}), ...Object.values(this.page?.dials || {})];
+    if (!shown.some((k) => k.picture && k.entity_id?.startsWith("camera."))) return;
+    this._pictureTimer = setTimeout(() => {
+      if (!this.isConnected) return; // connectedCallback goes on
+      if (document.hidden || this.view === "info") this._followPictures();
+      else this._preview();
+    }, PICTURE_PREVIEW_MS);
   }
 
   _renderPreviewError() {
@@ -876,6 +931,8 @@ class StreamAssistantPanel extends HTMLElement {
     }
     if (out.font_size === "" || out.font_size === undefined) out.font_size = null;
     out.confirm = Boolean(out.confirm);
+    out.picture = Boolean(out.picture);
+    out.picture_interval = Number(out.picture_interval) || 10;
     out.rules = (out.rules || []).map((rule) => ({
       ...rule,
       entity_id: rule.entity_id || null,
@@ -890,27 +947,32 @@ class StreamAssistantPanel extends HTMLElement {
       const step = parseFloat(out.step);
       out.step = step > 0 ? step : null;
     }
-    for (const slot of ["short", "long", "left", "right"]) {
-      const action = out[slot];
-      if (!action) continue;
-      if (action.type === "default") {
-        const entity = action.entity_id || out.entity_id;
-        out[slot] = entity ? { type: "default", entity_id: entity } : { type: "none" };
-      } else if (action.type === "action") {
-        out[slot] = {
-          type: "action",
-          action: action.action || "",
-          data: action.data || {},
-          target: action.target || {},
-        };
-        if (!out[slot].action) out[slot] = { type: "none" };
-      } else if (action.type === "page") {
-        out[slot] = action.page ? { type: "page", page: action.page } : { type: "none" };
-      } else {
-        out[slot] = { type: action.type };
-      }
+    for (const slot of ACTION_SLOTS) {
+      if (out[slot]) out[slot] = this._cleanAction(out[slot], out.entity_id);
     }
     return out;
+  }
+
+  // Incomplete actions become "none"; incomplete steps are left out of a sequence
+  _cleanAction(action, keyEntity) {
+    const none = { type: "none" };
+    if (action.type === "default") {
+      const entity = action.entity_id || keyEntity;
+      return entity ? { type: "default", entity_id: entity } : none;
+    }
+    if (action.type === "action") {
+      if (!action.action) return none;
+      return { type: "action", action: action.action, data: action.data || {}, target: action.target || {} };
+    }
+    if (action.type === "page") return action.page ? { type: "page", page: action.page } : none;
+    if (action.type === "delay") {
+      return { type: "delay", seconds: Math.min(3600, Math.max(0.1, Number(action.seconds) || 1)) };
+    }
+    if (action.type === "sequence") {
+      const steps = action.steps.map((step) => this._cleanAction(step, keyEntity)).filter((step) => step.type !== "none");
+      return steps.length ? { type: "sequence", steps } : none;
+    }
+    return { type: action.type };
   }
 
   // A key with nothing on it and no action is not stored (it would light up in the "on" colour)
@@ -918,7 +980,7 @@ class StreamAssistantPanel extends HTMLElement {
     return (
       !key.title && !key.icon && !key.icon_off && !key.entity_id && !key.image &&
       !(key.second_line === "text" && key.second_text) &&
-      key.short.type === "none" && key.long.type === "none" &&
+      PRESS_SLOTS.every((slot) => (key[slot]?.type || "none") === "none") &&
       (key.rotate || "none") === "none"
     );
   }
@@ -1408,10 +1470,12 @@ class StreamAssistantPanel extends HTMLElement {
     const parent = this.page.parent || ROOT_PAGE;
     this.draft.pages = this.draft.pages.filter((p) => !doomed.has(p.id));
     // Keys that opened a deleted page do nothing now
+    const gone = (action) => action?.type === "page" && doomed.has(action.page);
     for (const p of this.draft.pages) {
-      for (const key of Object.values(p.keys)) {
-        for (const slot of ["short", "long"]) {
-          if (key[slot].type === "page" && doomed.has(key[slot].page)) key[slot] = { type: "none" };
+      for (const key of [...Object.values(p.keys), ...Object.values(p.dials || {})]) {
+        for (const slot of ACTION_SLOTS) {
+          if (gone(key[slot])) key[slot] = { type: "none" };
+          else if (key[slot]?.steps) key[slot].steps = key[slot].steps.filter((step) => !gone(step));
         }
       }
     }
@@ -1715,11 +1779,13 @@ class StreamAssistantPanel extends HTMLElement {
   }
 
   disconnectedCallback() {
+    clearTimeout(this._pictureTimer);
     clearInterval(this._infoTimer);
     this._infoTimer = null;
   }
 
   connectedCallback() {
+    this._followPictures();
     // Coming back to the panel: keep the info page live again
     if (this.view === "info" && !this._infoTimer && this.entryId && !this.isTemplate) {
       this._infoTimer = setInterval(() => this._loadInfo().then(() => this._renderFacts()), 5000);
@@ -2036,25 +2102,77 @@ class StreamAssistantPanel extends HTMLElement {
     return this._entityField(`${slot}:target`, null, other || this.t.callTargetHint);
   }
 
+  // An action by its slot: "short", or "short.2" for the third step of the sequence there
+  _action(key, slot) {
+    const [name, step] = slot.split(".");
+    return step === undefined ? key[name] : key[name]?.steps?.[Number(step)];
+  }
+
+  _setAction(key, slot, action) {
+    const [name, step] = slot.split(".");
+    if (step === undefined) key[name] = action;
+    else key[name].steps[Number(step)] = action;
+  }
+
+  // What a newly chosen kind of action starts with
+  _newAction(type, slot, key) {
+    if (type === "action") return callPreset(key.entity_id);
+    if (type === "delay") return { type, seconds: 1 };
+    if (type === "sequence") {
+      const before = key[slot]?.type;
+      return { type, steps: [before && before !== "none" ? key[slot] : { type: "default" }] };
+    }
+    return { type };
+  }
+
+  _sequenceFields(slot, action) {
+    const t = this.t;
+    const steps = action.steps.map((step, i) => `<div class="rule">
+        <div class="rule-head"><b>${esc(t.stepName.replace("{n}", i + 1))}</b><span class="spacer"></span>
+          ${i ? `<button type="button" class="icon-btn" data-role="step-up" data-slot="${slot}" data-step="${i}" aria-label="${esc(t.stepUp)}"><ha-icon icon="mdi:arrow-up"></ha-icon></button>` : ""}
+          <button type="button" class="icon-btn" data-role="step-delete" data-slot="${slot}" data-step="${i}" aria-label="${esc(t.stepDelete)}"><ha-icon icon="mdi:delete-outline"></ha-icon></button>
+        </div>${this._actionFields(`${slot}.${i}`, step)}</div>`);
+    const add = action.steps.length < MAX_STEPS ? `<div><button type="button" class="btn small" data-role="step-add" data-slot="${slot}">${t.stepAdd}</button></div>` : "";
+    return `<p class="help">${esc(t.sequenceHint)}</p>${steps.join("")}${add}`;
+  }
+
+  _changeSteps(role, slot, index) {
+    const { steps } = this._ensureKey(this.selected)[slot];
+    if (role === "step-add") steps.push({ type: "default" });
+    else if (role === "step-delete") steps.splice(index, 1);
+    else steps.splice(index - 1, 0, ...steps.splice(index, 1));
+    // The fields are drawn again from the last valid data
+    for (const name of Object.keys(this._jsonErrors)) {
+      if (name.startsWith(`${slot}.`)) delete this._jsonErrors[name];
+    }
+    this._changed();
+    this._renderForm();
+  }
+
   _actionFields(slot, action) {
     const t = this.t;
     const dial = isDial(this.selected);
+    const isStep = slot.includes(".");
     const labels = {
       short: dial ? t.dialPress : t.short,
       long: dial ? t.dialLong : t.long,
+      double: dial ? t.dialDouble : t.double,
       left: t.turnLeft,
       right: t.turnRight,
     };
+    const name = labels[slot] || t.stepName.replace("{n}", Number(slot.split(".")[1]) + 1);
     const pages = this.draft.pages
       .filter((p) => p.id !== this.pageId)
       .map((p) => `<option value="${esc(p.id)}" ${action.page === p.id ? "selected" : ""}>${esc(p.id === ROOT_PAGE ? t.root : p.name)}</option>`)
       .join("");
     const types = [
-      ["none", t.aNone],
+      ...(isStep ? [] : [["none", t.aNone]]),
       ["default", t.aDefault],
       ["page", t.aPage],
       ["back", t.aBack],
       ["action", t.aCall],
+      ...(isStep ? [["delay", t.aDelay]] : []),
+      ...(PRESS_SLOTS.includes(slot) ? [["sequence", t.aSequence]] : []),
     ]
       .map(([value, label]) => `<option value="${value}" ${action.type === value ? "selected" : ""}>${label}</option>`)
       .join("");
@@ -2071,14 +2189,20 @@ class StreamAssistantPanel extends HTMLElement {
         <div class="field"><span class="field-label">${t.callTarget}</span>${this._callTargetField(slot, action)}</div>
         <label>${t.actionData}<textarea rows="3" data-slot="${slot}" data-afield="data" placeholder='{"brightness_pct": 40}'>${esc(JSON.stringify(action.data || {}, null, 0) === "{}" ? "" : JSON.stringify(action.data))}</textarea></label>`;
     }
-    return `<div class="field"><span class="field-label">${labels[slot]}</span>
+    if (action.type === "delay") {
+      extra = `<label>${t.seconds}<input type="number" min="0.1" max="3600" step="0.1" data-slot="${slot}" data-afield="seconds" value="${esc(action.seconds ?? 1)}"></label>`;
+    } else if (action.type === "sequence") {
+      extra = this._sequenceFields(slot, action);
+    }
+    if (slot === "double" && action.type !== "none") extra = `<p class="help">${esc(t.doubleHint)}</p>${extra}`;
+    return `<div class="field">${isStep ? "" : `<span class="field-label">${name}</span>`}
       <div class="action-row">
-        <select data-slot="${slot}" data-afield="type" aria-label="${esc(labels[slot])}">${types}</select>
-        ${this._testButton(slot)}
+        <select data-slot="${slot}" data-afield="type" aria-label="${esc(name)}">${types}</select>
+        ${isStep ? "" : this._testButton(slot)}
       </div></div>${extra}`;
   }
 
-  // gesture: short | long, or left | right for dials
+  // gesture: short | double | long, or left | right for dials
   _testButton(gesture) {
     const t = this.t;
     // Turning has two buttons side by side: name the direction
@@ -2097,14 +2221,14 @@ class StreamAssistantPanel extends HTMLElement {
     const dial = isDial(this.selected);
     const control = dial ? { dial: dialIndex(this.selected) } : { key: this.selected };
     const rotate = gesture === "left" || gesture === "right" ? { rotate: gesture } : {};
-    const names = { short: dial ? t.dialPress : t.short, long: dial ? t.dialLong : t.long, left: t.turnLeft, right: t.turnRight };
+    const names = { short: dial ? t.dialPress : t.short, long: dial ? t.dialLong : t.long, double: dial ? t.dialDouble : t.double, left: t.turnLeft, right: t.turnRight };
     try {
       await this._hass.callWS({
         type: "stream_assistant/press",
         ...this._targetParams,
         ...control,
         ...rotate,
-        long: gesture === "long",
+        ...(gesture === "long" || gesture === "double" ? { [gesture]: true } : {}),
         page: this._cleanPage(this.page),
       });
       const name = dial ? `${t.dial} ${dialIndex(this.selected) + 1}` : `${t.key} ${this.selected + 1}`;
@@ -2162,6 +2286,7 @@ class StreamAssistantPanel extends HTMLElement {
           <div class="field"><span class="field-label">${t.iconOff}</span>${this._iconField("key:icon_off", key.icon_off)}</div>
         </div>
         <p class="help">${t.iconAutoHint}</p>
+        ${this._pictureFields(key)}
         <label>${t.second}<select data-field="second_line">
           <option value="state" ${second === "state" ? "selected" : ""}>${t.secondState}</option>
           <option value="text" ${second === "text" ? "selected" : ""}>${t.secondText}</option>
@@ -2185,6 +2310,7 @@ class StreamAssistantPanel extends HTMLElement {
         <h3>${t.sectionActions}</h3>
         ${dial ? this._rotateFields(key) : ""}
         ${this._actionFields("short", key.short)}
+        ${this._actionFields("double", key.double || { type: "none" })}
         ${this._actionFields("long", key.long)}
         <label class="check"><input type="checkbox" data-role="confirm" ${key.confirm ? "checked" : ""}>${t.confirm}</label>
         <p class="help">${esc(t.confirmHint)}</p>
@@ -2193,6 +2319,23 @@ class StreamAssistantPanel extends HTMLElement {
         <button class="btn danger" data-role="clear-key">${dial ? t.clearDial : t.clearKey}</button>
       </div>`;
     this._hydrateStateIcons(form);
+  }
+
+  _pictureFields(key) {
+    const t = this.t;
+    const domain = key.entity_id?.split(".")[0];
+    const possible = [...PICTURE_DOMAINS, "media_player"].includes(domain) || this._hass.states[key.entity_id]?.attributes.entity_picture;
+    if (!possible && !key.picture) return "";
+    let interval = "";
+    if (key.picture && domain === "camera") {
+      const current = Number(key.picture_interval) || 10;
+      const choices = [...new Set([...PICTURE_INTERVALS, current])].sort((a, b) => a - b);
+      const label = (s) => (s >= 60 && s % 60 === 0 ? t.everyMinutes.replace("{n}", s / 60) : t.everySeconds.replace("{n}", s));
+      interval = `<label>${t.pictureInterval}<select data-role="picture-interval">
+        ${choices.map((s) => `<option value="${s}" ${s === current ? "selected" : ""}>${esc(label(s))}</option>`).join("")}</select></label>`;
+    }
+    return `<label class="check"><input type="checkbox" data-role="picture" ${key.picture ? "checked" : ""}>${t.picture}</label>
+      <p class="help">${esc(t.pictureHint)}</p>${interval}`;
   }
 
   _rulesHtml(key) {
@@ -2265,8 +2408,9 @@ class StreamAssistantPanel extends HTMLElement {
     const key = this._key(this.selected) || DEFAULT_KEY();
     const rule = /^rule(\d+)$/.exec(scope);
     if (rule) return key.rules?.[Number(rule[1])]?.[field];
-    if (field === "target") return key[scope]?.target?.entity_id;
-    return scope === "key" ? key[field] : key[scope]?.[field];
+    if (scope === "key") return key[field];
+    const action = this._action(key, scope);
+    return field === "target" ? action?.target?.entity_id : action?.[field];
   }
 
   _setTarget(target, value) {
@@ -2275,10 +2419,12 @@ class StreamAssistantPanel extends HTMLElement {
     const rule = /^rule(\d+)$/.exec(scope);
     if (rule) key.rules[Number(rule[1])][field] = value || null;
     else if (scope === "key") key[field] = value || null;
-    else if (field === "target") key[scope].target = value ? { entity_id: value } : {};
-    else key[scope][field] = value || null;
+    else if (field === "target") this._action(key, scope).target = value ? { entity_id: value } : {};
+    else this._action(key, scope)[field] = value || null;
+    const isPicture = PICTURE_DOMAINS.includes(value?.split(".")[0]);
+    if (scope === "key" && field === "entity_id" && isPicture) key.picture = true;
     // A new key with an entity should do the obvious thing right away
-    if (scope === "key" && field === "entity_id" && value && key.short.type === "none") {
+    if (scope === "key" && field === "entity_id" && value && !isPicture && key.short.type === "none") {
       key.short = { type: "default" };
     }
     // ... and a dial turns it, when it can be adjusted
@@ -2562,6 +2708,8 @@ class StreamAssistantPanel extends HTMLElement {
       else [rules[i - 1], rules[i]] = [rules[i], rules[i - 1]];
       this._changed();
       this._renderForm();
+    } else if (role === "step-add" || role === "step-delete" || role === "step-up") {
+      this._changeSteps(role, target.dataset.slot, Number(target.dataset.step));
     } else if (role === "pk-close") {
       this._closePicker();
     } else if (role === "pk-pick" || role === "pk-none") {
@@ -2637,7 +2785,7 @@ class StreamAssistantPanel extends HTMLElement {
       this._changed();
     } else if (el.dataset.slot && el.dataset.afield !== "type" && el.dataset.afield !== "page") {
       const key = this._ensureKey(this.selected);
-      const action = key[el.dataset.slot];
+      const action = this._action(key, el.dataset.slot);
       if (el.dataset.afield === "data") {
         const errorKey = `${el.dataset.slot}`;
         try {
@@ -2693,6 +2841,13 @@ class StreamAssistantPanel extends HTMLElement {
       rule[el.dataset.rkey] = el.checked ? null : el.dataset.rkey === "color" ? "#c62828" : "#ffffff";
       this._changed();
       this._renderForm();
+    } else if (el.dataset.role === "picture") {
+      this._ensureKey(this.selected).picture = el.checked;
+      this._changed();
+      this._renderForm();
+    } else if (el.dataset.role === "picture-interval") {
+      this._ensureKey(this.selected).picture_interval = Number(el.value);
+      this._changed();
     } else if (el.dataset.role === "confirm") {
       this._ensureKey(this.selected).confirm = el.checked;
       this._changed();
@@ -2706,10 +2861,12 @@ class StreamAssistantPanel extends HTMLElement {
     } else if (el.dataset.slot && (el.dataset.afield === "type" || el.dataset.afield === "page")) {
       const key = this._ensureKey(this.selected);
       if (el.dataset.afield === "type") {
-        key[el.dataset.slot] = el.value === "action" ? callPreset(key.entity_id) : { type: el.value };
-        delete this._jsonErrors[el.dataset.slot];
+        this._setAction(key, el.dataset.slot, this._newAction(el.value, el.dataset.slot, key));
+        for (const name of Object.keys(this._jsonErrors)) {
+          if (name === el.dataset.slot || name.startsWith(`${el.dataset.slot}.`)) delete this._jsonErrors[name];
+        }
       } else {
-        key[el.dataset.slot].page = el.value;
+        this._action(key, el.dataset.slot).page = el.value;
       }
       this._changed();
       this._renderForm();

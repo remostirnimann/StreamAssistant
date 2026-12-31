@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import replace
+from functools import partial
 import logging
 from typing import Any
 
@@ -12,6 +13,7 @@ from homeassistant.core import HomeAssistant
 
 from .capabilities import DeckCapabilities
 from .display import page_dial_visual, page_key_visual
+from .pictures import picture_store
 from .render import KeyVisual, render_key, render_preview, render_segment
 
 _LOGGER = logging.getLogger(__name__)
@@ -28,6 +30,14 @@ class RenderCache:
         """Initialize."""
         self.hass = hass
         self._cache: OrderedDict[tuple[str, int, int | bool, KeyVisual], bytes] = OrderedDict()
+
+    def _remember(self, cache_key: tuple[Any, ...], visual: KeyVisual, jpeg: bytes) -> None:
+        if visual.picture is not None:
+            # Camera snapshots never come back: they would only push the other keys out
+            return
+        self._cache[cache_key] = jpeg
+        if len(self._cache) > CACHE_SIZE:
+            self._cache.popitem(last=False)
 
     def _render(self, render: Callable[..., bytes], *args: Any) -> bytes:
         """Call a renderer, the last argument being the visual; blocking, run in the executor.
@@ -54,25 +64,24 @@ class RenderCache:
             )
         else:
             jpeg = await self.hass.async_add_executor_job(self._render, render_key, model, visual)
-        self._cache[cache_key] = jpeg
-        if len(self._cache) > CACHE_SIZE:
-            self._cache.popitem(last=False)
+        self._remember(cache_key, visual, jpeg)
         return jpeg
 
-    async def async_render_segment(self, model: DeckCapabilities, visual: KeyVisual) -> bytes:
-        """Upright JPEG of a dial's part of the touch strip (the bridge turns it if needed)."""
-        return await self.async_render_area(model.segment_width, model.touch_height, visual)
+    async def async_render_segment(self, model: DeckCapabilities, visual: KeyVisual, *, upright: bool) -> bytes:
+        """JPEG of a dial's part of the touch strip: upright for the editor, else as the deck expects it."""
+        rotation = 0 if upright else model.rotation
+        return await self.async_render_area(model.segment_width, model.touch_height, visual, rotation)
 
-    async def async_render_area(self, width: int, height: int, visual: KeyVisual) -> bytes:
-        """Upright JPEG of a wide area (strip segment, screen): icon and text side by side."""
-        cache_key = ("area", width, height, visual)
+    async def async_render_area(self, width: int, height: int, visual: KeyVisual, rotation: int = 0) -> bytes:
+        """JPEG of a wide area (strip segment, screen): icon and text side by side."""
+        cache_key = ("area", width, height, rotation, visual)
         if (jpeg := self._cache.get(cache_key)) is not None:
             self._cache.move_to_end(cache_key)
             return jpeg
-        jpeg = await self.hass.async_add_executor_job(self._render, render_segment, width, height, visual)
-        self._cache[cache_key] = jpeg
-        if len(self._cache) > CACHE_SIZE:
-            self._cache.popitem(last=False)
+        jpeg = await self.hass.async_add_executor_job(
+            self._render, partial(render_segment, rotation=rotation), width, height, visual
+        )
+        self._remember(cache_key, visual, jpeg)
         return jpeg
 
     async def async_dial_preview(self, model: DeckCapabilities, page: dict[str, Any]) -> list[bytes]:
@@ -80,12 +89,13 @@ class RenderCache:
         if not model.segment_width:
             return []
         return [
-            await self.async_render_segment(model, page_dial_visual(self.hass, page, index))
+            await self.async_render_segment(model, page_dial_visual(self.hass, page, index), upright=True)
             for index in range(model.dials)
         ]
 
     async def async_page_preview(self, model: DeckCapabilities, page: dict[str, Any]) -> list[bytes]:
         """Upright JPEGs of every key of a page, with live entity states."""
+        await picture_store(self.hass).async_prepare([*page["keys"].values(), *page.get("dials", {}).values()])
         return [
             await self.async_render(model, page_key_visual(self.hass, page, index), upright=True)
             for index in range(model.key_count)

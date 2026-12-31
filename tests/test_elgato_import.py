@@ -44,8 +44,8 @@ def test_mk2_profile_pages_folders_and_keys() -> None:
         "suggested_model": "mk2",
         "pages": 3,
         "folders": 2,
-        "controls": 18,
-        "ha_controls": 7,
+        "controls": 20,
+        "ha_controls": 9,
     }
     result = _convert(ep.mk2_profile(), "mk2")
     pages = _pages(result)
@@ -68,8 +68,21 @@ def test_mk2_profile_pages_folders_and_keys() -> None:
     assert list(result.images) == ["001.png"] and result.images["001.png"].startswith(b"\x89PNG")
     assert "1" not in main
     assert main["2"]["short"] == {"type": "page", "page": "folder1"} and main["2"]["title"] == "Cellar"
-    # A multi action with one Home Assistant step (and delays) is taken over
-    assert main["3"]["short"]["action"] == "scene.turn_on" and main["3"]["title"] == "Movie"
+    # Multi actions of Home Assistant steps and delays become sequences
+    assert main["3"]["title"] == "Movie" and main["3"]["entity_id"] == "scene.movie"
+    delay, scene = main["3"]["short"]["steps"]
+    assert delay == {"type": "delay", "seconds": 0.5} and scene["action"] == "scene.turn_on"
+    assert main["8"]["entity_id"] == "switch.tv" and main["8"]["long"] == {"type": "none"}
+    assert main["8"]["short"] == {
+        "type": "sequence",
+        "steps": [
+            {"type": "action", "action": "switch.turn_on", "data": {}, "target": {"entity_id": "switch.tv"}},
+            {"type": "delay", "seconds": 0.5},
+            {"type": "action", "action": "light.turn_off", "data": {}, "target": {"entity_id": "light.tv"}},
+        ],
+    }
+    # Steps that run nothing leave a key that only shows the entity
+    assert main["9"]["short"] == {"type": "none"} and main["9"]["entity_id"] == "switch.none"
     assert "4" not in main and "5" not in main
     # A templated service call keeps the entity, but not the action
     assert main["6"]["short"] == {"type": "none"} and main["6"]["entity_id"] == "light.desk"
@@ -106,7 +119,6 @@ def test_mk2_profile_pages_folders_and_keys() -> None:
         ("link_added", "Garden", 4, 2),
         ("moved", "Garden", 0, 0),
         ("multi_action", "Home", 4, 0),
-        ("multi_action_step", "Home", 3, 0),
         ("profile_switch", "Home", 0, 1),
         ("service_template", "Home", 1, 1),
         ("unsupported", "Cellar", 3, 0),
@@ -165,6 +177,16 @@ def test_no_room_for_links_or_moved_keys() -> None:
     # Page 2's first key has no place to go, and no page has room for a link to page 2
     assert reasons.count("no_space") == 2
     assert len(_pages(result)["page2"]["keys"]) == 5
+
+
+@pytest.mark.parametrize(
+    ("size", "last_key", "expected"),
+    [((9, 4), (8, 3), "plus_xl"), (None, (8, 3), "plus_xl"), (None, (3, 1), "plus"), ((6, 3), (5, 2), "grid_6x3_d4")],
+)
+def test_model_for_profiles_with_dials(size: tuple[int, int] | None, last_key: tuple[int, int], expected: str) -> None:
+    page = elgato_import.ElgatoPage("p", "Page", "", keys={last_key: {}}, dials={0: {}})
+    profile = elgato_import.ElgatoProfile("x", "Desk", None, size, [page], {})
+    assert profile.suggested_model().model_id == expected
 
 
 def test_plus_profile_with_dials() -> None:

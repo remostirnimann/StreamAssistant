@@ -21,7 +21,7 @@ wsl.exe -d Ubuntu -- bash -lc 'cd /mnt/d/Projekte/StreamAssistant && ~/.venvs/st
 wsl.exe -d Ubuntu -- bash -lc 'cd /mnt/d/Projekte/StreamAssistant && ~/.venvs/streamassistant/bin/ruff check --fix . && ~/.venvs/streamassistant/bin/ruff format .'
 ```
 
-The tests run the simulated dock (`scripts/fake_dock.py`, fixed port 5343) and `tests/fake_bridge.py` as real servers on 127.0.0.1. `tests/common.py` holds the entry helpers and `wait_for`. The autouse fixture `release_published` (`tests/conftest.py`) pretends every bridge release exists on GitHub, so no test goes to the network (`releases.py` looks releases up before the bridge update is offered).
+The tests run the simulated dock (`scripts/fake_dock.py`, fixed port 5343; `DECKS` holds the MK.2, + and + XL it can carry) and `tests/fake_bridge.py` as real servers on 127.0.0.1. `tests/common.py` holds the entry helpers and `wait_for`. The autouse fixture `release_published` (`tests/conftest.py`) pretends every bridge release exists on GitHub, so no test goes to the network (`releases.py` looks releases up before the bridge update is offered).
 
 Quick checks without HA use the Windows venv (`.venv`, Python 3.13 with Pillow, zeroconf and aiohttp):
 
@@ -82,11 +82,13 @@ cd custom_components && tar --exclude=__pycache__ -cf - stream_assistant | ssh -
 **Device = one deck.** `device.py` `StreamAssistantDevice` owns:
 - the layout (its own, or a linked template remapped to its grid) and its `Store`
 - rendering and repainting
-- key handling: long press after 0.5 s; a short press runs on press when no long action is set
+- key handling: long press after 0.5 s; a short press runs on press when no long or double action is set; with a double action it waits 0.35 s after the release
 - `BehaviorController` (night brightness, idle fade, a press that only wakes the deck)
 - the entities' dispatcher signals
 
 Dials share the press logic with keys (`_on_press`, keyed `("dial", index)`). Turning either runs `left`/`right` actions or adjusts the dial's entity (`actions.adjust_call`), collected for `DIAL_SETTLE_SECONDS` into one call. Each dial owns an equal part of the touch strip (`render_segment`, `display.page_dial_visual`); taps there run the dial's actions. Decks with LED rings (Studio) show the dial's colour and level there instead. Page buttons (Neo) turn to the previous/next page in layout order and are lit when there is one; the screen shows the page name. NFC reads become tag scans (`tag` is an after-dependency).
+
+A press can run a sequence of actions with delays (`actions.async_run_sequence`); the same sequence pressed again starts over. Use `layout.iter_actions` to reach every action including the steps.
 
 It never talks to hardware directly, only through a `DeckTransport` (`transport.py`):
 - `NetworkDockTransport` (Elgato Network Dock, Cora over TCP, client in `protocol/`)
@@ -96,6 +98,7 @@ It never talks to hardware directly, only through a `DeckTransport` (`transport.
 **Capabilities, not models.** `capabilities.py` `DeckCapabilities` (grid, key size, format, rotation, dials, touch strip) is what layout, rendering, templates and the editor use:
 - Elgato models are mapped to it in the transport.
 - Free grids have ids like `grid_5x3`, with dials `grid_4x2_d4` (virtual panels, templates, bridge decks).
+- `rotation` turns key and strip images for the dock; bridge decks always have 0, because the bridge turns images itself.
 - The render cache key includes the key size, because grid ids are shared across sizes.
 
 **Entry kinds** (`CONF_KIND`), set up in `__init__.py`:

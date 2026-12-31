@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable, Hashable
 import copy
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+import json
 import logging
 import secrets
 import time
-from typing import Any
+from typing import Any, NamedTuple, Self
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_MAC
@@ -29,7 +31,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
-from .actions import adjust_call, async_run_action, async_run_adjust
+from .actions import adjust_call, async_run_action, async_run_adjust, async_run_sequence
 from .behavior import BehaviorController
 from .capabilities import DeckCapabilities, find_capabilities, grid_capabilities
 from .const import (
@@ -43,6 +45,8 @@ from .const import (
     DIAL_BASE_SECONDS,
     DIAL_SETTLE_SECONDS,
     DOMAIN,
+    DOUBLE_PRESS_SECONDS,
+    EVENT_DOUBLE_PRESS,
     EVENT_LONG_PRESS,
     EVENT_PRESSED,
     EVENT_RELEASED,
@@ -78,6 +82,7 @@ from .layout import (
     ACTION_BACK,
     ACTION_NONE,
     ACTION_PAGE,
+    ACTION_SEQUENCE,
     KEY_SCHEMA,
     ROOT_PAGE_ID,
     ROTATE_ACTIONS,
@@ -89,6 +94,7 @@ from .layout import (
     remap_layout,
     validate_layout,
 )
+from .pictures import CAMERA, picture_entity, picture_intervals, picture_store
 from .preview import RenderCache
 from .protocol import find_model
 from .protocol.bridge import BridgeDevice, TouchEvent
@@ -105,9 +111,29 @@ BACK_ACTION = {"type": ACTION_BACK}
 NO_ACTION = {"type": ACTION_NONE}
 # Detents of one turn that run "actions" one by one; more are dropped
 MAX_ROTATE_ACTIONS = 5
+# The events a test press from the editor fires, as the real gesture would
+_SHORT_EVENTS = (EVENT_PRESSED, EVENT_RELEASED, EVENT_SHORT_PRESS)
+SIMULATED_EVENTS = {
+    "short": _SHORT_EVENTS,
+    "long": (EVENT_PRESSED, EVENT_LONG_PRESS, EVENT_RELEASED),
+    "double": (*_SHORT_EVENTS, EVENT_PRESSED, EVENT_DOUBLE_PRESS, EVENT_RELEASED, EVENT_SHORT_PRESS),
+}
 
 # runtime_data: the deck of a dock or virtual panel, or the hub of a bridge (see bridge_hub.py)
 type StreamAssistantConfigEntry = ConfigEntry[Any]
+
+
+class PressActions(NamedTuple):
+    """What pressing a key or dial runs."""
+
+    short: dict[str, Any] = NO_ACTION
+    long: dict[str, Any] = NO_ACTION
+    double: dict[str, Any] = NO_ACTION
+
+    @classmethod
+    def of(cls, control: dict[str, Any] | None) -> Self:
+        """The actions of a key or dial; older stored layouts have no double press."""
+        return cls(control["short"], control["long"], control.get("double", NO_ACTION)) if control else cls()
 
 
 @dataclass(frozen=True, slots=True)
@@ -214,11 +240,23 @@ class StreamAssistantDevice:
         # Keys are ints, dials ("dial", index): both are pressed the same way
         self._long_press_timers: dict[Hashable, CALLBACK_TYPE] = {}
         self._short_done: set[Hashable] = set()
+        # Short presses that wait for a possible second one: the action, if it needs
+        # confirmation, and the timer's cancel
+        self._short_waiting: dict[Hashable, tuple[dict[str, Any], bool, CALLBACK_TYPE]] = {}
+        # When keys and dials were last pressed shortly, and those now down for a double press
+        self._short_at: dict[Hashable, float] = {}
+        self._doubled: set[Hashable] = set()
+        # Running sequences by their steps: pressing again starts them over
+        self._sequences: dict[str, asyncio.Task[None]] = {}
         # Keys and dials waiting for the second press: the action to run and the timer's cancel
         self._confirming: dict[Hashable, tuple[dict[str, Any], CALLBACK_TYPE]] = {}
         self._unsub_states: CALLBACK_TYPE | None = None
         # Trackers of the Jinja titles and texts on the page shown
         self._unsub_texts: list[CALLBACK_TYPE] = []
+        # Timers that ask the cameras on the page shown for a new picture
+        self._unsub_cameras: list[CALLBACK_TYPE] = []
+        # Pictures were not refreshed because nobody could see them (display off, no card open)
+        self._pictures_paused = False
         # What each key (int) and strip segment (("dial", index)) should show;
         # a finished render is only sent if it still matches
         self._wanted: dict[Hashable, KeyVisual] = {}
@@ -373,6 +411,7 @@ class StreamAssistantDevice:
         self.transport.on_touch = self._on_touch
         self.transport.on_button = self._on_button
         self.transport.on_nfc = self._on_nfc
+        self.transport.on_watched = self._resume_pictures
         self._track_page_entities()
         self.transport.start()
 
@@ -409,6 +448,7 @@ class StreamAssistantDevice:
                 self.transport.set_brightness(self.behavior.target_brightness(self.brightness))
             except TransportError as err:
                 _LOGGER.debug("Setting brightness failed: %s", err)
+        self._resume_pictures()
         async_dispatcher_send(self.hass, signal_state(self.key))
 
     async def async_set_behavior(self, settings: dict[str, Any]) -> None:
@@ -599,6 +639,7 @@ class StreamAssistantDevice:
             self._page_return = (previous, return_after, None)
             self._restart_page_return()
         self.current_page = page_id
+        self._flush_short()
         self._cancel_timers()
         self._stop_blinking()
         self._stop_ticking()
@@ -629,25 +670,22 @@ class StreamAssistantDevice:
             cancel()
         self._page_return = None
 
-    def _actions(self, index: int) -> tuple[dict[str, Any], dict[str, Any]]:
-        page = self.page(self.current_page)
+    def _actions(self, index: int, page: dict[str, Any] | None = None) -> PressActions:
+        page = page or self.page(self.current_page)
         if page is None:
-            return NO_ACTION, NO_ACTION
+            return PressActions()
         key, is_back = page_key_slot(page, index)
-        if is_back:
-            return BACK_ACTION, NO_ACTION
-        if not key:
-            return NO_ACTION, NO_ACTION
-        return key["short"], key["long"]
+        return PressActions(BACK_ACTION) if is_back else PressActions.of(key)
 
     @callback
     def _untrack_page(self) -> None:
         if self._unsub_states:
             self._unsub_states()
             self._unsub_states = None
-        for unsub in self._unsub_texts:
+        for unsub in [*self._unsub_texts, *self._unsub_cameras]:
             unsub()
         self._unsub_texts = []
+        self._unsub_cameras = []
 
     @callback
     def _track_page_entities(self) -> None:
@@ -672,6 +710,18 @@ class StreamAssistantDevice:
                 self._text_listener(index, is_dial),
             )
             self._unsub_texts.append(info.async_remove)
+        for entity_id, interval in picture_intervals(controls).items():
+            if entity_id.startswith(f"{CAMERA}."):
+                self._unsub_cameras.append(
+                    async_track_time_interval(self.hass, self._camera_listener(entity_id), timedelta(seconds=interval))
+                )
+
+    def _camera_listener(self, entity_id: str) -> Callable[[datetime], None]:
+        @callback
+        def due(_now: datetime) -> None:
+            self._load_pictures([entity_id])
+
+        return due
 
     def _text_listener(
         self, index: int, is_dial: bool
@@ -694,6 +744,53 @@ class StreamAssistantDevice:
         keys = [int(i) for i, k in page["keys"].items() if entity_id in control_entities(k)]
         dials = [int(i) for i, d in page.get("dials", {}).items() if entity_id in control_entities(d)]
         self._schedule_repaint(keys, dials)
+        self._load_pictures([entity_id])
+
+    # Pictures of entities (cameras, album art, people)
+
+    def _pictures_visible(self) -> bool:
+        return bool(
+            self.model
+            and self.model.has_display
+            and self.transport.watched
+            and self.behavior.target_brightness(self.brightness) > 0
+        )
+
+    @callback
+    def _load_pictures(self, only: list[str] | None = None) -> None:
+        """Fetch the pictures on the page shown (or some of them) and draw those that changed."""
+        if (page := self.page(self.current_page)) is None:
+            return
+        wanted = picture_intervals([*page["keys"].values(), *page.get("dials", {}).values()])
+        if only is not None:
+            wanted = {entity_id: interval for entity_id, interval in wanted.items() if entity_id in only}
+        if not wanted:
+            return
+        if not self._pictures_visible():
+            self._pictures_paused = True
+            return
+        for entity_id, interval in wanted.items():
+            self.entry.async_create_background_task(
+                self.hass, self._async_load_picture(entity_id, interval), f"stream_assistant picture {entity_id}"
+            )
+
+    async def _async_load_picture(self, entity_id: str, interval: int) -> None:
+        # The timer may come a little early compared to the moment the last picture arrived
+        if not await picture_store(self.hass).async_update(entity_id, interval / 2):
+            return
+        if (page := self.page(self.current_page)) is None:
+            return
+        self._schedule_repaint(
+            [int(i) for i, k in page["keys"].items() if picture_entity(k) == entity_id],
+            [int(i) for i, d in page.get("dials", {}).items() if picture_entity(d) == entity_id],
+        )
+
+    @callback
+    def _resume_pictures(self) -> None:
+        """Someone can see the deck again: get what was skipped."""
+        if self._pictures_paused and self._pictures_visible():
+            self._pictures_paused = False
+            self._load_pictures()
 
     # Painting
 
@@ -709,6 +806,8 @@ class StreamAssistantDevice:
         self.entry.async_create_background_task(
             self.hass, self._async_paint(key_list, dial_list, extras=everything), "stream_assistant paint"
         )
+        if everything:
+            self._load_pictures()
 
     async def _async_paint(self, keys: list[int], dials: list[int] | None = None, *, extras: bool = False) -> None:
         if not self.model:
@@ -748,7 +847,7 @@ class StreamAssistantDevice:
             )
             self._track_ticking(("dial", index), visual)
             self._wanted[("dial", index)] = visual
-            jpeg = await self._renderer.async_render_segment(self.model, visual)
+            jpeg = await self._renderer.async_render_segment(self.model, visual, upright=False)
             if self._wanted.get(("dial", index)) != visual or not self.deck_connected:
                 continue
             try:
@@ -921,6 +1020,7 @@ class StreamAssistantDevice:
 
     @callback
     def _on_deck_disconnected(self) -> None:
+        self._flush_short()
         self._cancel_timers()
         self._stop_blinking()
         self._stop_ticking()
@@ -933,6 +1033,11 @@ class StreamAssistantDevice:
             cancel()
         self._long_press_timers.clear()
         self._short_done.clear()
+        for _short, _confirm, cancel in self._short_waiting.values():
+            cancel()
+        self._short_waiting.clear()
+        self._short_at.clear()
+        self._doubled.clear()
         for _action, cancel in self._confirming.values():
             cancel()
         self._confirming.clear()
@@ -954,27 +1059,20 @@ class StreamAssistantDevice:
 
     @callback
     def _on_key(self, key: int, pressed: bool) -> None:
-        short, long = self._actions(key)
-        self._on_press(key, pressed, signal_key(self.key, key), short, long, self._confirms(key))
+        self._on_press(key, pressed, signal_key(self.key, key), self._actions(key), self._confirms(key))
 
     @callback
     def _on_dial_press(self, index: int, pressed: bool) -> None:
         dial = self._dial(index)
-        short, long = (dial["short"], dial["long"]) if dial else (NO_ACTION, NO_ACTION)
         confirm = bool(dial and dial.get("confirm"))
-        self._on_press(("dial", index), pressed, signal_dial(self.key, index), short, long, confirm)
+        self._on_press(("dial", index), pressed, signal_dial(self.key, index), PressActions.of(dial), confirm)
 
     @callback
     def _on_press(
-        self,
-        key: Hashable,
-        pressed: bool,
-        signal: str,
-        short: dict[str, Any],
-        long: dict[str, Any],
-        confirm: bool = False,
+        self, key: Hashable, pressed: bool, signal: str, actions: PressActions, confirm: bool = False
     ) -> None:
-        """A key or dial went down or up: events, short and long press."""
+        """A key or dial went down or up: events, short, long and double press."""
+        short, long, double = actions
         if pressed and self._only_wakes():
             # This press only woke the display: no events, no action
             self._swallowed.add(key)
@@ -993,14 +1091,24 @@ class StreamAssistantDevice:
                 async_dispatcher_send(self.hass, signal, EVENT_LONG_PRESS)
                 if key not in self._short_done:
                     self._short_done.add(key)
-                    self._run_confirmed(key, long, confirm)
+                    # Without a long action, holding is a short press too
+                    self._run_confirmed(key, short if long["type"] == ACTION_NONE else long, confirm)
 
             if cancel := self._long_press_timers.pop(key, None):
                 cancel()
             # The timer comes first: a page switch below starts right away (eager task) and
             # cancels it, so the release cannot run an action of the new page
             self._long_press_timers[key] = async_call_later(self.hass, LONG_PRESS_SECONDS, _long_press)
-            if long["type"] == ACTION_NONE:
+            waiting = self._short_waiting.pop(key, None)
+            last = self._short_at.pop(key, None)
+            if waiting or (last is not None and self.hass.loop.time() - last <= DOUBLE_PRESS_SECONDS):
+                self._doubled.add(key)
+                async_dispatcher_send(self.hass, signal, EVENT_DOUBLE_PRESS)
+            if waiting:
+                waiting[2]()
+                self._short_done.add(key)
+                self._run_confirmed(key, double, confirm)
+            elif long["type"] == ACTION_NONE and double["type"] == ACTION_NONE:
                 # Nothing to wait for: react on press, feels instant
                 self._short_done.add(key)
                 self._run_confirmed(key, short, confirm)
@@ -1011,9 +1119,38 @@ class StreamAssistantDevice:
             # Released before the long press fired
             cancel()
             async_dispatcher_send(self.hass, signal, EVENT_SHORT_PRESS)
+            if key not in self._doubled:
+                self._short_at[key] = self.hass.loop.time()
             if key not in self._short_done:
-                self._run_confirmed(key, short, confirm)
+                self._run_short(key, actions, confirm)
         self._short_done.discard(key)
+        self._doubled.discard(key)
+
+    @callback
+    def _run_short(self, slot: Hashable, actions: PressActions, confirm: bool) -> None:
+        """Run the short action: right away, or once no second press follows if there is a double action."""
+        if actions.double["type"] == ACTION_NONE or slot in self._confirming:
+            self._run_confirmed(slot, actions.short, confirm)
+            return
+
+        @callback
+        def _single(_now: Any) -> None:
+            if self._short_waiting.pop(slot, None):
+                self._run_confirmed(slot, actions.short, confirm)
+
+        cancel = async_call_later(self.hass, DOUBLE_PRESS_SECONDS, _single)
+        self._short_waiting[slot] = (actions.short, confirm, cancel)
+
+    @callback
+    def _flush_short(self) -> None:
+        """The page changes or the deck is gone: no second press can follow, run what waited for one."""
+        waiting = list(self._short_waiting.values())
+        self._short_waiting.clear()
+        for action, confirm, cancel in waiting:
+            cancel()
+            # Opening another page is outdated now, and nobody can confirm any more
+            if not confirm and action["type"] not in (ACTION_PAGE, ACTION_BACK):
+                self._run(action)
 
     def _confirms(self, index: int) -> bool:
         page = self.page(self.current_page)
@@ -1055,7 +1192,7 @@ class StreamAssistantDevice:
         """Page buttons (Neo): the left one shows the previous page, the right one the next."""
         target = self._neighbour_page(-1 if index == 0 else 1)
         short = {"type": ACTION_PAGE, "page": target} if target else NO_ACTION
-        self._on_press(("button", index), pressed, signal_button(self.key, index), short, NO_ACTION)
+        self._on_press(("button", index), pressed, signal_button(self.key, index), PressActions(short))
 
     @callback
     def _on_nfc(self, tag_id: str) -> None:
@@ -1140,11 +1277,19 @@ class StreamAssistantDevice:
             kind = EVENT_LONG_PRESS if event.kind == "long" else EVENT_TAP
         async_dispatcher_send(self.hass, signal_touch(self.key), kind, data)
         if dial_index is not None and kind in (EVENT_TAP, EVENT_LONG_PRESS) and (dial := self._dial(dial_index)):
-            action = dial["long"] if kind == EVENT_LONG_PRESS else dial["short"]
-            self._run_confirmed(("dial", dial_index), action, bool(dial.get("confirm")))
+            slot = ("dial", dial_index)
+            actions = PressActions.of(dial)
+            confirm = bool(dial.get("confirm"))
+            if kind == EVENT_LONG_PRESS:
+                self._run_confirmed(slot, actions.long, confirm)
+            elif waiting := self._short_waiting.pop(slot, None):
+                waiting[2]()
+                self._run_confirmed(slot, actions.double, confirm)
+            else:
+                self._run_short(slot, actions, confirm)
 
     async def async_simulate_dial(self, index: int, gesture: str, page: dict[str, Any] | None = None) -> None:
-        """Behave as if a dial was used: "short" / "long" push, or "left" / "right" by one detent."""
+        """Behave as if a dial was used: "short" / "long" / "double" push, or "left" / "right" by one detent."""
         page = page or self.page(self.current_page)
         dial = self._dial(index, page)
         self.behavior.async_activity()
@@ -1156,58 +1301,68 @@ class StreamAssistantDevice:
             )
             self._rotate(index, delta, dial, page)
             return
-        long_press = gesture == "long"
-        async_dispatcher_send(self.hass, signal, EVENT_PRESSED)
-        async_dispatcher_send(self.hass, signal, EVENT_LONG_PRESS if long_press else EVENT_RELEASED)
-        async_dispatcher_send(self.hass, signal, EVENT_RELEASED if long_press else EVENT_SHORT_PRESS)
-        if dial:
-            self._run(dial["long" if long_press else "short"], page)
+        self._simulate_events(signal, gesture)
+        self._run(getattr(PressActions.of(dial), gesture), page)
 
-    async def async_simulate_press(self, index: int, long_press: bool, page: dict[str, Any] | None = None) -> None:
-        """Behave as if a key was pressed: key events plus its action.
+    @callback
+    def _simulate_events(self, signal: str, gesture: str) -> None:
+        for event in SIMULATED_EVENTS[gesture]:
+            async_dispatcher_send(self.hass, signal, event)
+
+    async def async_simulate_press(self, index: int, gesture: str, page: dict[str, Any] | None = None) -> None:
+        """Behave as if a key was pressed ("short", "long" or "double"): key events plus its action.
 
         `page` is the editor's (possibly unsaved) page; default is the page shown.
         """
         page = page or self.page(self.current_page)
         if page is None:
             return
-        key, is_back = page_key_slot(page, index)
-        if is_back:
-            short, long = BACK_ACTION, NO_ACTION
-        elif key:
-            short, long = key["short"], key["long"]
-        else:
-            short, long = NO_ACTION, NO_ACTION
-
         # A test press counts as activity (wakes the display) but always runs
         self.behavior.async_activity()
-        signal = signal_key(self.key, index)
-        async_dispatcher_send(self.hass, signal, EVENT_PRESSED)
-        if long_press:
-            async_dispatcher_send(self.hass, signal, EVENT_LONG_PRESS)
-            async_dispatcher_send(self.hass, signal, EVENT_RELEASED)
-        else:
-            async_dispatcher_send(self.hass, signal, EVENT_RELEASED)
-            async_dispatcher_send(self.hass, signal, EVENT_SHORT_PRESS)
-        self._run(long if long_press else short, page)
+        self._simulate_events(signal_key(self.key, index), gesture)
+        self._run(getattr(self._actions(index, page), gesture), page)
 
     @callback
     def _run(self, action: dict[str, Any], page: dict[str, Any] | None = None) -> None:
         kind = action["type"]
         if kind == ACTION_NONE:
             return
-        if kind == ACTION_PAGE:
-            self.hass.async_create_task(self.async_show_page(action["page"]))
+        if kind in (ACTION_PAGE, ACTION_BACK):
+            self.hass.async_create_task(self._async_navigate(action, page))
             return
-        if kind == ACTION_BACK:
-            page = page or self.page(self.current_page)
-            self.hass.async_create_task(
-                self.async_show_page(page["parent"] if page and page.get("parent") else ROOT_PAGE_ID)
-            )
+        if kind == ACTION_SEQUENCE:
+            self._run_sequence(action["steps"])
             return
         self.entry.async_create_background_task(
             self.hass, async_run_action(self.hass, action), "stream_assistant action"
         )
+
+    async def _async_navigate(self, action: dict[str, Any], page: dict[str, Any] | None = None) -> None:
+        if action["type"] == ACTION_PAGE:
+            await self.async_show_page(action["page"])
+            return
+        page = page or self.page(self.current_page)
+        await self.async_show_page(page["parent"] if page and page.get("parent") else ROOT_PAGE_ID)
+
+    @callback
+    def _run_sequence(self, steps: list[dict[str, Any]]) -> None:
+        """Run a sequence; one that still runs starts over ("on, wait 5 min, off" waits anew)."""
+        key = json.dumps(steps, sort_keys=True)
+        if running := self._sequences.pop(key, None):
+            running.cancel()
+        task = self.entry.async_create_background_task(
+            self.hass, async_run_sequence(self.hass, steps, self._async_navigate), "stream_assistant sequence"
+        )
+        if task.done():
+            return
+        self._sequences[key] = task
+
+        @callback
+        def _done(finished: asyncio.Task[None]) -> None:
+            if self._sequences.get(key) is finished:
+                del self._sequences[key]
+
+        task.add_done_callback(_done)
 
     # Commands
 

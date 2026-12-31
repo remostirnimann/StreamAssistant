@@ -126,7 +126,7 @@ def _remove_surplus_keys(hass: HomeAssistant, entry: StreamAssistantConfigEntry,
 
 
 class StreamDeckKeyEvent(StreamAssistantEntity, EventEntity):
-    """A physical key: fires pressed/released/short_press/long_press."""
+    """A physical key: fires pressed/released/short_press/long_press/double_press."""
 
     _attr_device_class = EventDeviceClass.BUTTON
     _attr_event_types = KEY_EVENT_TYPES
