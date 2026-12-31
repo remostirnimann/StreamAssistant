@@ -114,7 +114,8 @@
               "pressed": "Pressed",
               "released": "Released",
               "short_press": "Short press",
-              "long_press": "Long press"
+              "long_press": "Long press",
+              "double_press": "Double press"
             }
           }
         }
@@ -129,7 +130,8 @@
               "pressed": "Pressed",
               "released": "Released",
               "short_press": "Short press",
-              "long_press": "Long press"
+              "long_press": "Long press",
+              "double_press": "Double press"
             }
           }
         }
@@ -155,7 +157,8 @@
               "pressed": "Pressed",
               "released": "Released",
               "short_press": "Short press",
-              "long_press": "Long press"
+              "long_press": "Long press",
+              "double_press": "Double press"
             }
           }
         }

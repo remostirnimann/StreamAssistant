@@ -45,6 +45,8 @@ CONF_COLS = "cols"
 CONF_ROWS = "rows"
 
 LONG_PRESS_SECONDS = 0.5
+# How soon after a short press the next one makes it a double press
+DOUBLE_PRESS_SECONDS = 0.35
 # How long a key with confirmation waits for the second press
 CONFIRM_SECONDS = 3
 
@@ -52,7 +54,8 @@ EVENT_PRESSED = "pressed"
 EVENT_RELEASED = "released"
 EVENT_SHORT_PRESS = "short_press"
 EVENT_LONG_PRESS = "long_press"
-KEY_EVENT_TYPES = [EVENT_PRESSED, EVENT_RELEASED, EVENT_SHORT_PRESS, EVENT_LONG_PRESS]
+EVENT_DOUBLE_PRESS = "double_press"
+KEY_EVENT_TYPES = [EVENT_PRESSED, EVENT_RELEASED, EVENT_SHORT_PRESS, EVENT_LONG_PRESS, EVENT_DOUBLE_PRESS]
 EVENT_ROTATE_LEFT = "rotate_left"
 EVENT_ROTATE_RIGHT = "rotate_right"
 DIAL_EVENT_TYPES = [EVENT_ROTATE_LEFT, EVENT_ROTATE_RIGHT, *KEY_EVENT_TYPES]

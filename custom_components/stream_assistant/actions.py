@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 import logging
 from typing import Any
@@ -19,9 +21,12 @@ from homeassistant.core import Context, HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 import voluptuous as vol
 
-from .layout import ACTION_CALL, ACTION_DEFAULT
+from .layout import ACTION_BACK, ACTION_CALL, ACTION_DEFAULT, ACTION_DELAY, ACTION_PAGE
 
 _LOGGER = logging.getLogger(__name__)
+
+# A step of a sequence that takes longer goes on in the background while the next one starts
+STEP_TIMEOUT = 10
 
 # The "obvious" thing a key press does, per domain
 DEFAULT_SERVICES: dict[str, str] = {
@@ -176,12 +181,16 @@ async def async_run_adjust(
         _LOGGER.warning("Stream Deck dial adjustment of %s failed: %s", entity_id, err)
 
 
-async def async_run_action(hass: HomeAssistant, action: dict[str, Any], context: Context | None = None) -> None:
+async def async_run_action(
+    hass: HomeAssistant, action: dict[str, Any], context: Context | None = None, blocking: bool = False
+) -> None:
     """Run a 'default' or 'action' key action. Navigation is handled by the device."""
     try:
         if action["type"] == ACTION_DEFAULT:
             domain, service = _default_call(hass, action["entity_id"])
-            await hass.services.async_call(domain, service, {ATTR_ENTITY_ID: action["entity_id"]}, context=context)
+            await hass.services.async_call(
+                domain, service, {ATTR_ENTITY_ID: action["entity_id"]}, blocking=blocking, context=context
+            )
         elif action["type"] == ACTION_CALL:
             domain, service = action["action"].split(".", 1)
             await hass.services.async_call(
@@ -189,7 +198,33 @@ async def async_run_action(hass: HomeAssistant, action: dict[str, Any], context:
                 service,
                 dict(action.get("data") or {}),
                 target=dict(action.get("target") or {}) or None,
+                blocking=blocking,
                 context=context,
             )
     except (HomeAssistantError, vol.Invalid, ValueError) as err:
         _LOGGER.warning("Stream Deck action %s failed: %s", action, err)
+
+
+async def async_run_sequence(
+    hass: HomeAssistant,
+    steps: list[dict[str, Any]],
+    navigate: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
+) -> None:
+    """Run the steps of a sequence in order; a step that fails does not stop the rest.
+
+    `navigate` runs the steps that change the page; without it (templates) they are left out.
+    """
+    for step in steps:
+        if step["type"] == ACTION_DELAY:
+            await asyncio.sleep(step["seconds"])
+        elif step["type"] in (ACTION_PAGE, ACTION_BACK):
+            if navigate:
+                await navigate(step)
+        else:
+            # Its own task: neither the timeout nor a restarted sequence breaks off a running action
+            task = hass.async_create_background_task(
+                async_run_action(hass, step, blocking=True), "stream_assistant sequence step"
+            )
+            await asyncio.wait({task}, timeout=STEP_TIMEOUT)
+            if task.done() and not task.cancelled() and (err := task.exception()):
+                _LOGGER.warning("Stream Deck action %s failed: %r", step, err)

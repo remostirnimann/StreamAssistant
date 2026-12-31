@@ -114,7 +114,8 @@
               "pressed": "Gedrückt",
               "released": "Losgelassen",
               "short_press": "Kurz gedrückt",
-              "long_press": "Lang gedrückt"
+              "long_press": "Lang gedrückt",
+              "double_press": "Zweimal gedrückt"
             }
           }
         }
@@ -129,7 +130,8 @@
               "pressed": "Gedrückt",
               "released": "Losgelassen",
               "short_press": "Kurz gedrückt",
-              "long_press": "Lang gedrückt"
+              "long_press": "Lang gedrückt",
+              "double_press": "Zweimal gedrückt"
             }
           }
         }
@@ -155,7 +157,8 @@
               "pressed": "Gedrückt",
               "released": "Losgelassen",
               "short_press": "Kurz gedrückt",
-              "long_press": "Lang gedrückt"
+              "long_press": "Lang gedrückt",
+              "double_press": "Zweimal gedrückt"
             }
           }
         }
