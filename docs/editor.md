@@ -25,11 +25,23 @@ of overwriting it.
 
 Every deck starts with one page, **Home**. **+ Folder** adds a folder: a page of its own
 that a key opens. In a folder the **first key always goes back** to the page above.
-Folders can contain folders. Rename or delete the current folder with the buttons next to
-the tabs (deleting removes its keys too).
+Folders can contain folders.
+
+**+ Page** adds a page next to Home. It has **no back key**: all its keys are free, for
+example for a menu row that is the same on every page. Such a page opens like a folder, with
+a key set to *Open folder / page*, and needs a key that leads away from it; a *Back* action
+on it goes to Home. Pages can contain folders too.
+
+**Turn into page** makes a folder such a page: the back key goes away and all other keys
+stay where they are. **Turn into folder** does the opposite and puts the page below Home;
+whatever is on its first key moves to the first free place, because the back key takes it.
+
+Rename or delete the current page or folder with the buttons next to the tabs (deleting
+removes its keys and the folders in it too).
 
 **Show on deck** switches the real deck to the page you are editing; the tab of the page
-the deck shows is marked with a dot.
+the deck shows is marked with a dot. Home has a house as its icon, other pages a sheet and
+folders a folder.
 
 ## Keys
 

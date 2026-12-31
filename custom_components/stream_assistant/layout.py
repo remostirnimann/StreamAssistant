@@ -5,11 +5,14 @@ Stored per config entry. Shape (all plain JSON):
     {
       "pages": [
         {"id": "main", "name": "Startseite", "parent": null, "keys": {"0": KEY, ...}, "dials": {"0": DIAL, ...}},
-        {"id": "a1b2c3", "name": "Licht OG", "parent": "main", "keys": {...}}
+        {"id": "a1b2c3", "name": "Licht OG", "parent": "main", "keys": {...}},
+        {"id": "d4e5f6", "name": "Musik", "parent": null, "keys": {...}}
       ]
     }
 
-A page with a parent is a folder: its first key is reserved for "back".
+A page with a parent is a folder: its first key is reserved for "back". Pages
+without one are top-level: all their keys are free, and a "back" action on them
+leads to "main". "main" always exists and never has a parent.
 
 KEY:
     {
@@ -252,7 +255,7 @@ def validate_layout(data: Any, key_count: int | None, dial_count: int | None = N
     for page in layout["pages"]:
         if page["id"] == ROOT_PAGE_ID:
             page["parent"] = None
-        elif page["parent"] not in ids or page["parent"] == page["id"]:
+        elif page["parent"] is not None and (page["parent"] not in ids or page["parent"] == page["id"]):
             raise vol.Invalid(f"Page {page['name']}: unknown parent")
         for kind, controls, count in (("key", page["keys"], key_count), ("dial", page["dials"], dial_count)):
             for index, control in controls.items():
