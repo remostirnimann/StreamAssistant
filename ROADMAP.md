@@ -36,7 +36,7 @@
    - ~~icon~~ in `brand/` of the integration (HA 2026.3 and later; no brands PR needed)
    - **open: missing screenshots and photos** (see `docs/images/README.md`)
    - ~~the HACS default list~~ (hacs/default#12924), merged 2026-11-26
-   - open: first stable 1.0.0, see below
+   - ~~first stable 1.0.0~~, released 2026-12-06
 6. **Features for 1.0.0** (decided 2026-11-21), in this order:
    1. ~~**Diagnostics download**~~ (Home Assistant *Diagnostics*): entry, decks,
       capabilities, connection state, layouts and linked templates in one file, tokens,
@@ -57,7 +57,7 @@
    - All six are in 1.0.0b1, together with renaming decks and the tray icon of the desktop
      bridge.
    - Done on the way: ~~Elgato profile import~~ and ~~drag and drop in the editor~~ — 0.10.0
-   - Also needed for 1.0.0: the USB hardware test (step 3), the MSI and macOS tests and the
+   - Still open after 1.0.0: the USB hardware test (step 3), the MSI and macOS tests and the
      screenshots (steps 4 and 5).
 
 ## After 1.0.0
