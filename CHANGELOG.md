@@ -13,6 +13,15 @@ the same version. Versions before 0.8.0b1 were not released.
   first key is free too, for example for a menu row that is the same on every page. Folders
   keep their back key. **Turn into page** and **Turn into folder** convert existing ones.
 
+### Fixed
+
+- Parts of the touch strip (Stream Deck +, + XL) could stay empty until their dial was used
+  or its entity changed. The strip is now painted again shortly after the deck connects
+  and once a minute.
+- The connection to the Network Dock dropped for a few seconds several times a day: one late
+  sign of life from the dock, or a short standstill of Home Assistant, was enough. Up to three
+  missing ones are tolerated now.
+
 ## [1.1.0b1] - 2026-12-31
 
 ### Added

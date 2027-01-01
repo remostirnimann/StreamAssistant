@@ -5,11 +5,12 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 import dataclasses
+import time
 
 import pytest
 
 from custom_components.stream_assistant.protocol import CoraError, DockClient, find_model_by_id, probe
-from custom_components.stream_assistant.protocol.cora import CoraConnection
+from custom_components.stream_assistant.protocol.cora import IDLE_TIMEOUT, KEEPALIVE_INTERVAL, CoraConnection
 from custom_components.stream_assistant.protocol.dock import parse_child_info
 from custom_components.stream_assistant.protocol.models import brightness_report, find_model
 
@@ -109,3 +110,26 @@ def test_models_and_reports() -> None:
     assert mk2.build_image_reports(0, b"")[0][3] == 1
     assert brightness_report(150)[2] == 100
     assert parse_child_info(b"\x00" * 10) is None
+
+
+async def test_connection_survives_late_keepalives_and_a_blocked_loop(
+    fake_dock: FakeDock, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The dock sends a keepalive every 4 s; one late one or a busy Home Assistant is no reason to reconnect."""
+    cora = "custom_components.stream_assistant.protocol.cora"
+    assert IDLE_TIMEOUT > 3 * KEEPALIVE_INTERVAL
+    monkeypatch.setattr(f"{cora}.KEEPALIVE_INTERVAL", -0.9)
+    monkeypatch.setattr(f"{cora}.IDLE_TIMEOUT", 1.5)
+    monkeypatch.setattr(f"{cora}.WATCHDOG_INTERVAL", 0.02)
+    caplog.set_level("DEBUG", cora)
+    client = DockClient("127.0.0.1", DOCK_PORT)
+    disconnects: list[bool] = []
+    client.on_deck_disconnected = lambda: disconnects.append(True)
+    client.start()
+    await wait_for(lambda: client.deck_connected)
+    time.sleep(1.7)  # noqa: ASYNC251 - the point of the test
+    await asyncio.sleep(0.2)
+    assert client.deck_connected and not disconnects
+    assert "event loop blocked" in caplog.text
+    assert "keepalive late" in caplog.text
+    await client.stop(reset=False)

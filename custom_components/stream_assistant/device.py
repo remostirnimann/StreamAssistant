@@ -111,6 +111,10 @@ BACK_ACTION = {"type": ACTION_BACK}
 NO_ACTION = {"type": ACTION_NONE}
 # Detents of one turn that run "actions" one by one; more are dropped
 MAX_ROTATE_ACTIONS = 5
+# Touch strips can lose their images without notice (seen on a + XL behind the Network Dock), and a
+# segment is otherwise only painted when it changes: paint them again after connecting, then regularly
+STRIP_SETTLE_SECONDS = 3
+STRIP_REFRESH_INTERVAL = timedelta(seconds=60)
 # The events a test press from the editor fires, as the real gesture would
 _SHORT_EVENTS = (EVENT_PRESSED, EVENT_RELEASED, EVENT_SHORT_PRESS)
 SIMULATED_EVENTS = {
@@ -271,6 +275,8 @@ class StreamAssistantDevice:
         self._swallowed: set[Hashable] = set()
         # show_page with return_after: (page to return to, seconds, cancel of the timer)
         self._page_return: tuple[str, int, CALLBACK_TYPE | None] | None = None
+        # Timers that paint the touch strip again while the deck is connected
+        self._strip_timers: list[CALLBACK_TYPE] = []
         # Keys (int) and strip segments (("dial", index)) that blink, and the phase they are in
         self._blinking: set[Hashable] = set()
         self._blink_lit = True
@@ -421,6 +427,7 @@ class StreamAssistantDevice:
         self._cancel_page_return()
         self._stop_blinking()
         self._stop_ticking()
+        self._stop_strip_refresh()
         self._untrack_page()
         if self._unsub_template:
             self._unsub_template()
@@ -1017,6 +1024,28 @@ class StreamAssistantDevice:
         self._apply_brightness()
         self._wanted.clear()
         self._schedule_repaint()
+        self._start_strip_refresh()
+
+    @callback
+    def _start_strip_refresh(self) -> None:
+        self._stop_strip_refresh()
+        if not self.model or not self.model.segment_width:
+            return
+        self._strip_timers = [
+            async_call_later(self.hass, STRIP_SETTLE_SECONDS, self._refresh_strip),
+            async_track_time_interval(self.hass, self._refresh_strip, STRIP_REFRESH_INTERVAL),
+        ]
+
+    @callback
+    def _stop_strip_refresh(self) -> None:
+        for cancel in self._strip_timers:
+            cancel()
+        self._strip_timers.clear()
+
+    @callback
+    def _refresh_strip(self, _now: datetime) -> None:
+        if self.model:
+            self._schedule_repaint([], list(range(self.model.dials)))
 
     @callback
     def _on_deck_disconnected(self) -> None:
@@ -1024,6 +1053,7 @@ class StreamAssistantDevice:
         self._cancel_timers()
         self._stop_blinking()
         self._stop_ticking()
+        self._stop_strip_refresh()
         self._swallowed.clear()
         self.deck_connected_since = None
         async_dispatcher_send(self.hass, signal_state(self.key))
