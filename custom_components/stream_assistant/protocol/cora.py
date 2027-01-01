@@ -42,7 +42,11 @@ OP_GET_REPORT = 0x02
 
 CONNECT_TIMEOUT = 8.0
 REPORT_TIMEOUT = 5.0
-IDLE_TIMEOUT = 5.0
+# The dock sends a keepalive every 4 s on each connection
+KEEPALIVE_INTERVAL = 4.0
+# Three of them may be missing: a single late one must not cost the connection
+IDLE_TIMEOUT = 14.0
+WATCHDOG_INTERVAL = 1.0
 
 # Report id the dock uses for "device 2 (child) info", both as reply and as hotplug notification
 REPORT_CHILD_INFO = 0x1C
@@ -125,7 +129,12 @@ class CoraConnection:
 
     async def _watchdog(self) -> None:
         while not self._closed:
-            await asyncio.sleep(1)
+            started = time.monotonic()
+            await asyncio.sleep(WATCHDOG_INTERVAL)
+            if time.monotonic() - started > 2 * WATCHDOG_INTERVAL:
+                # The event loop stood still, not the dock: read what has arrived meanwhile first
+                _LOGGER.debug("%s: event loop blocked for %.1fs", self.name, time.monotonic() - started)
+                continue
             if time.monotonic() - self._last_received > IDLE_TIMEOUT:
                 _LOGGER.debug("%s: no data for %ss, closing", self.name, IDLE_TIMEOUT)
                 await self.close()
@@ -138,8 +147,12 @@ class CoraConnection:
             while True:
                 data = await self._reader.read(65536)
                 if not data:
+                    _LOGGER.debug("%s: closed by the dock", self.name)
                     break
-                self._last_received = time.monotonic()
+                now = time.monotonic()
+                if now - self._last_received > KEEPALIVE_INTERVAL + 1:
+                    _LOGGER.debug("%s: keepalive late, %.1fs since the last data", self.name, now - self._last_received)
+                self._last_received = now
                 buffer += data
                 self._consume(buffer)
         except (OSError, asyncio.IncompleteReadError) as err:

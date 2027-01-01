@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+from datetime import timedelta
 import io
 from typing import Any
 
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 from PIL import Image, ImageChops
 import pytest
-from pytest_homeassistant_custom_component.common import async_mock_service
+from pytest_homeassistant_custom_component.common import async_fire_time_changed, async_mock_service
 
 from custom_components.stream_assistant.capabilities import find_capabilities
 from custom_components.stream_assistant.device import StreamAssistantDevice
@@ -237,3 +239,27 @@ async def test_changing_decks_on_the_dock(hass: HomeAssistant, setup_entry: Setu
         assert hass.states.get(entity_id(hass, "event", f"{DECKS[deck].serial}_dial_0")) is not None
     assert device.template_dropped == 0
     assert len(templates.get(template["id"])["layout"]["pages"][0]["keys"]) == 32
+
+
+async def test_lost_strip_images_come_back(hass: HomeAssistant, setup_entry: SetupEntry, fake_dock: FakeDock) -> None:
+    """The deck may drop its strip images without notice; nothing has to change for them to return."""
+    device = await _setup(hass, setup_entry, fake_dock, "plus_xl")
+    shown = dict(fake_dock.strip_images)
+    # Shortly after connecting, and again every minute
+    for seconds in (4, 61, 122):
+        fake_dock.images.clear()
+        fake_dock.strip_images.clear()
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=seconds))
+        await wait_for(lambda: fake_dock.strip_images == shown)
+        # Only the strip: keys keep their images
+        assert not fake_dock.images
+
+    fake_dock.set_attached(False)
+    await wait_for(lambda: not device.deck_connected and not device._strip_timers)
+
+
+async def test_no_strip_refresh_without_a_strip(
+    hass: HomeAssistant, setup_entry: SetupEntry, fake_dock: FakeDock
+) -> None:
+    device = await _setup(hass, setup_entry, fake_dock, "mk2")
+    assert device.deck_connected and not device._strip_timers
