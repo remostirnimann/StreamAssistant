@@ -7,6 +7,8 @@ the same version. Versions before 0.8.0b1 were not released.
 
 ## [Unreleased]
 
+## [1.1.0b2] - 2027-01-01
+
 ### Added
 
 - Pages without a back key: **+ Page** in the editor adds a page next to Home on which the
